@@ -679,7 +679,10 @@ dialog form{padding:16px;display:grid;gap:12px}
   const pathOf=c=>{let p=isRefi(c)?[...PATH,"signed","funded"]:PATH;if(hasRep(c)){const i=p.indexOf("apprRecv")+1;p=[...p.slice(0,i),"fiOrdered","fiRecv",...p.slice(i)];}return p;};
   const fmtWhen=v=>v?new Date(v).toLocaleString(undefined,{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
   // Default email message for a milestone (a few depend on the client's details).
+  // The update email for an appraisal that came back subject to repairs says so in its heading and message.
+  const annOf=(c,k)=>k==="apprRecv"&&hasRep(c)?{...msOf(c,k),name:"Appraisal received, subject to repairs"}:msOf(c,k);
   const purposeFix=(c,m)=>{
+    if(m.k==="apprRecv"&&hasRep(c))return `The appraisal is back, and it came in subject to a few repairs${c.apprRepairsText?": "+c.apprRepairsText.replace(/\.$/,""):""}. Once the repairs are complete, the appraiser will go back out for a final inspection to confirm the work is done. I'll keep you posted along the way.`;
     if(m.k==="signed"){const r=rescInfo(c);return `Congratulations on signing your loan documents! Federal law gives you three business days to change your mind on a refinance${r?`, so your cancellation period ends at midnight on ${fmtDay(r.ends)}. If you don't cancel, your loan funds on ${fmtDay(r.funds)}`:""}, and the payoff goes to your current lender.`;}
     if(m.k==="closingSched")return `Your closing has been scheduled with the title company${c.closingAt?" for "+fmtWhen(c.closingAt):""}. Please bring a valid photo ID, and I'll confirm the final details with you beforehand.`;
     if(m.alts)return m.alts[annVar[c.id+m.k]||0].msg;
@@ -1532,7 +1535,7 @@ dialog form{padding:16px;display:grid;gap:12px}
   function renderClient(c){
     const n=doneCount(c), nx=nextStep(c), cur=current(c), stg=stageOf(c);
     if(!annKey||!msList(c).some(m=>m.k===annKey))annKey=cur?cur.k:"contract";
-    const ann=msOf(c,annKey);
+    const ann=annOf(c,annKey);
     const docLink=`checklist.html?${new URLSearchParams({who:c.who||"w2",loan:c.loan||"conv",purpose:c.purpose||"buy",name:greet(c)==="there"?"":greet(c),client:c.id,...(isLink(c.uploadLink)?{ulink:c.uploadLink}:{})})}`;
     let me="";try{me=localStorage.getItem("req-me")||"";}catch(e){}
     $("app").innerHTML=`<div data-sec="head">
@@ -1610,7 +1613,7 @@ dialog form{padding:16px;display:grid;gap:12px}
             ${(()=>{const L=lastUpdate(c);return L?`<p class="lastsent">Last update sent <b>${fmtStamp(L.t)}</b><br><span class="muted">Subject:</span> ${esc(L.subj)}</p>`:`<p class="lastsent muted">No updates sent yet.</p>`;})()}
             <p class="muted small" style="margin:4px 0 12px">Pick the milestone, adjust the message if you like, then copy the email into Outlook.</p>
             <div class="fgrid">
-              <label class="field">Milestone to announce<select id="annSel">${msList(c).map(m=>`<option value="${m.k}"${m.k===annKey?" selected":""}>${esc(m.name)}${c.ms[m.k]?"":" (not checked yet)"}</option>`).join("")}</select></label>
+              <label class="field">Milestone to announce<select id="annSel">${msList(c).map(m=>annOf(c,m.k)).map(m=>`<option value="${m.k}"${m.k===annKey?" selected":""}>${esc(m.name)}${c.ms[m.k]?"":" (not checked yet)"}</option>`).join("")}</select></label>
               <label class="field">Sign off as<input id="me" value="${esc(me)}" placeholder="Your name and phone" autocomplete="off"></label>
             </div>
             <div class="closebtnrow"><button class="tbtn gold" data-act="closingMail" type="button">🎉 Send customer closing email</button>${closeMode?`<button class="tbtn" data-act="closingOff" type="button">Back to milestone email</button>`:""}</div>
@@ -1960,7 +1963,7 @@ dialog form{padding:16px;display:grid;gap:12px}
     return {subject:"You're clear to close! Your closing details",html:onWhite(html),text:T.join("\n"),ann:{name:"Clear to close (closing email)"},tracker:base.tracker,n:base.n,T7:base.T7,nx:base.nx};
   }
   function buildMailStd(c){
-    const ann=msOf(c,annKey), msg=($("annMsg")?.value??purposeFix(c,ann)).trim(), me=($("me")?.value||"").trim();
+    const ann=annOf(c,annKey), msg=($("annMsg")?.value??purposeFix(c,ann)).trim(), me=($("me")?.value||"").trim();
     const n=doneCount(c), nx=nextStep(c), stage=stageOf(c), T7=mainOf(c).length;
     const oc=openConds(c,"b"), condsOn=includeConds&&oc.length>0;
     const upHref=asHref(uploadLink(c)), withUp=upOn();
