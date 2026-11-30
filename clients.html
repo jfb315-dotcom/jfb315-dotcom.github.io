@@ -634,6 +634,8 @@ dialog form{padding:16px;display:grid;gap:12px}
       alts:[{label:"Standard",msg:"The appraisal has been ordered. The appraiser may reach out to you or your agent to schedule a visit."},
             {label:"With payment link",msg:"The appraisal has been ordered. The appraiser may reach out to you or your agent to schedule a visit. You'll also receive a separate email with a secure link to pay for the appraisal. Please keep an eye out for it (and check your spam folder) and complete the payment as soon as you can so the appraiser can schedule the visit."}]},
     {k:"apprRecv",   name:"Appraisal received",  short:"Received", msg:"The appraisal is back, and we're one step closer to the finish line."},
+    {k:"fiOrdered",  name:"Final inspection ordered",  short:"Final inspection ordered",  rep:true, msg:"The repairs from the appraisal are being finished, and I've ordered the final inspection. The appraiser will come back out to confirm the work is done."},
+    {k:"fiRecv",     name:"Final inspection received", short:"Final inspection received", rep:true, msg:"The final inspection is back, and the repairs are confirmed complete. The appraisal is all set."},
     {k:"ctcSubmitted",name:"Submitted for clear to close", msg:"Your file has been submitted to the underwriter for final clear to close. We're almost there!"},
     {k:"closingSched",name:"Closing scheduled with title company", short:"Closing scheduled", msg:""},
     {k:"ctc",        name:"Clear to close",                 msg:"You're clear to close! The title company will reach out to schedule your closing. Congratulations!"},
@@ -666,11 +668,15 @@ dialog form{padding:16px;display:grid;gap:12px}
     if(kd==="buy")return msCache[ck]=m;
     const noAgent=t=>t.replace(" or your agent","");
     return msCache[ck]={...m,msg:noAgent(m.msg),...(m.alts?{alts:m.alts.map(a=>({...a,msg:noAgent(a.msg)}))}:{}),...(MS_ALT[kd][k]||{})};};
-  const msList=c=>MS.filter(m=>!m.only||m.only.includes(kindOf(c))).map(m=>msOf(c,m.k));
-  const mainOf=c=>{const kd=kindOf(c);if(mainCache[kd])return mainCache[kd];if(kd==="buy")return mainCache[kd]=MAIN;
+  // An appraisal subject to repairs adds Final inspection ordered / received; the appraisal step finishes when the inspection is back.
+  const hasRep=c=>!!c&&c.apprRepairs==="yes";
+  const msList=c=>MS.filter(m=>(!m.only||m.only.includes(kindOf(c)))&&(!m.rep||hasRep(c))).map(m=>msOf(c,m.k));
+  const mainOf=c=>{const ck=kindOf(c)+(hasRep(c)?"R":"");if(mainCache[ck])return mainCache[ck];
+    return mainCache[ck]=hasRep(c)?mainBase(c).map(n=>n.k==="appraisal"?{...n,doneKey:"fiRecv",subs:[...n.subs,"fiOrdered","fiRecv"]}:n):mainBase(c);};
+  const mainBase=c=>{const kd=kindOf(c);if(mainCache[kd])return mainCache[kd];if(kd==="buy")return mainCache[kd]=MAIN;
     const extra={submitted:kd==="hecm"?["caseNo","payoffOrd","payoffRecv"]:["payoffOrd","payoffRecv"],ctc:["signed","funded"]};
     return mainCache[kd]=MAIN.map(n=>{const subs=[...(n.subs||[]),...(extra[n.k]||[])];return {...n,name:n.group?n.name:msOf(c,n.k).name,...(subs.length?{subs}:{})};});};
-  const pathOf=c=>isRefi(c)?[...PATH,"signed","funded"]:PATH;
+  const pathOf=c=>{let p=isRefi(c)?[...PATH,"signed","funded"]:PATH;if(hasRep(c)){const i=p.indexOf("apprRecv")+1;p=[...p.slice(0,i),"fiOrdered","fiRecv",...p.slice(i)];}return p;};
   const fmtWhen=v=>v?new Date(v).toLocaleString(undefined,{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
   // Default email message for a milestone (a few depend on the client's details).
   const purposeFix=(c,m)=>{
@@ -1815,7 +1821,7 @@ dialog form{padding:16px;display:grid;gap:12px}
       card("Lender",c.lender,[c.lenderUrl])+card("Processor",c.procName,[c.procEmail]);
     const dl=(l,v)=>`<tr${v?"":' class="blank"'}><td>${l}</td><td>${v||"&nbsp;"}</td></tr>`, two=(a,b)=>a||b?`${a||"____"} / ${b||"____"}`:"";
     const dates=dl(E(msOf(c,"contract").name),dShort(c.ms.contract))+(R?dl("Payoff ordered / received",two(dShort(c.ms.payoffOrd),dShort(c.ms.payoffRecv))):"")+dl("Disclosures sent / signed",two(dShort(c.ms.discSent),dShort(c.ms.discSigned)))+
-      dl("Appraisal ordered / received",two(dShort(c.ms.apprOrdered),dShort(c.ms.apprRecv)))+dl("Rate locked / expires",L.locked?two(dShort(c.lockDate),L.exp?fmtShort(L.exp):""):"")+
+      dl("Appraisal ordered / received",two(dShort(c.ms.apprOrdered),dShort(c.ms.apprRecv)))+(hasRep(c)?dl("Final inspection ordered / received",two(dShort(c.ms.fiOrdered),dShort(c.ms.fiRecv))):"")+dl("Rate locked / expires",L.locked?two(dShort(c.lockDate),L.exp?fmtShort(L.exp):""):"")+
       dl("CD sent",dShort(c.cdSent))+dl(`CD received${ci.close?` (by ${fmtShort(ci.recvBy)})`:""}`,dShort(c.cdRecv))+dl("Last update to borrower",lu?fmtShort(new Date(lu.t)):"")+
       dl("Closing",c.closingAt?E(fmtWhen(c.closingAt)):c.closing?dShort(c.closing)+" (target)":"")+
       (R?dl(`Cancel period ends / funds${rs&&!rs.signed?" (if signed on time)":""}`,rs?two(fmtShort(rs.ends),fmtShort(rs.funds)):""):"");
@@ -2074,7 +2080,7 @@ dialog form{padding:16px;display:grid;gap:12px}
       case "apprCancel":delete apprForm[c.id];renderClient(c);break;
       case "apprReset":{if(!confirm("Clear the appraised value, the repairs answer and the appraisal conditions, and uncheck Received?"))break;
         ["apprValue","apprRepairs","apprRepairsText","apprAt"].forEach(k=>delete c[k]);
-        c.conds=(c.conds||[]).filter(x=>!x.apr);delete c.ms.apprRecv;delete apprForm[c.id];
+        c.conds=(c.conds||[]).filter(x=>!x.apr);["apprRecv","fiOrdered","fiRecv"].forEach(k=>delete c.ms[k]);delete apprForm[c.id];
         c.notes=c.notes||[];c.notes.push({t:stamp(),auto:true,text:"Appraisal result cleared"});
         touch(c);save();renderClient(c);say("Appraisal result cleared. Received is unchecked.");break;}
       case "apprSave":{
@@ -2087,13 +2093,17 @@ dialog form{padding:16px;display:grid;gap:12px}
         const la=num(c.loanAmt), ltv=x=>Math.round(la/x*1000)/10;
         if(short&&isRefi(c)){addAprCond(c,"value",`Value came in at ${val}, ${fmtMoney(short)} under the ${fmtMoney(p)} estimate.${la?` LTV is now ${ltv(v)}% (was ${ltv(p)}%).`:""} Review the loan amount and program with the lender.`);added.push("value under estimate");}
         else if(short){addAprCond(c,"value",`Appraisal came in at ${val}, ${fmtMoney(short)} below the ${fmtMoney(p)} purchase price. Resolve the shortfall (price change, borrower covers the difference, or appraisal review).`);added.push("low value");}
-        if(rep){addAprCond(c,"repairs",`Appraisal is subject to repairs${rtxt?": "+rtxt:""}. Repairs must be completed and a final inspection done.`);added.push("repairs");}
+        if(rep&&!c.ms.fiRecv){addAprCond(c,"repairs",`Appraisal is subject to repairs${rtxt?": "+rtxt:""}. Repairs must be completed and a final inspection done.`);added.push("repairs");}
         delete apprForm[c.id];c.notes=c.notes||[];
-        if(added.length){delete c.ms.apprRecv;condOpen[c.id]=true;
+        const repOnly=!short&&rep;
+        if(repOnly){c.ms.apprRecv=c.ms.apprRecv||today();annKey="apprRecv";includeUp=null;condOpen[c.id]=true;
+          c.notes.push({t:stamp(),auto:true,text:`Appraisal received at ${val}, subject to repairs${rtxt?": "+rtxt:""}. Final inspection needed.`});}
+        else if(added.length){delete c.ms.apprRecv;condOpen[c.id]=true;
           c.notes.push({t:stamp(),auto:true,text:`Appraisal received at ${val}: ${added.join(" and ")}. Condition added.`});}
         else{c.ms.apprRecv=today();annKey="apprRecv";includeUp=null;c.notes.push({t:stamp(),auto:true,text:`Appraisal received at ${val}. All good.`});}
         touch(c);save();renderClient(c);
-        say(added.length?`Appraisal saved. ${added.length===2?"Two conditions":"A condition"} added (${added.join(" and ")}). The appraisal step stays open until ${added.length===2?"they're":"it's"} cleared.`
+        say(repOnly?"Appraisal received is checked. Under Appraisal, check Final inspection ordered, then Final inspection received to finish the step and clear the repairs condition."
+          :added.length?`Appraisal saved. ${added.length===2?"Two conditions":"A condition"} added (${added.join(" and ")}). The appraisal step stays open until ${added.length===2?"they're":"it's"} cleared.`
           :p===null?`Appraisal saved and checked. Add the ${isRefi(c)?"estimated value":"purchase price"} with Edit to compare the value.`:`Appraisal value is at or above the ${isRefi(c)?"estimate":"purchase price"}. Appraisal received is checked.`);
         break;}
       case "editLock":{openForm(c);const f=$("cform"), sel=f.elements.rateLocked;
@@ -2159,6 +2169,7 @@ dialog form{padding:16px;display:grid;gap:12px}
     const c=curClient();if(!c)return;
     if(ev.target.dataset.cond){const x=(c.conds||[]).find(y=>y.id===ev.target.dataset.cond);
       if(x){x.done=ev.target.checked;x.doneAt=x.done?stamp():undefined;
+        if(x.apr==="repairs"&&x.done&&hasRep(c)&&!c.ms.fiRecv)c.ms.fiRecv=today();
         const aprDone=x.apr&&x.done&&!c.conds.some(y=>y.apr&&!y.done)&&!c.ms.apprRecv;
         if(aprDone){c.ms.apprRecv=today();annKey="apprRecv";}
         touch(c);save();renderClient(c);
@@ -2181,6 +2192,9 @@ dialog form{padding:16px;display:grid;gap:12px}
     if(k){
       const wasPros=ev.target.checked&&c.status==="prospect";if(wasPros)c.status="active";
       if(ev.target.checked){c.ms[k]=today();annKey=k;includeUp=null;if(k==="condAppr"&&openConds(c,"b").length)includeConds=true;if(k==="apprOrdered")linkReq(c,"appr",c.ms[k]);}else delete c.ms[k];
+      const rc=(c.conds||[]).filter(x=>x.apr==="repairs").pop();
+      if(rc&&k==="fiOrdered"&&ev.target.checked&&!rc.req)rc.req=c.ms[k];
+      if(rc&&k==="fiRecv"){rc.done=ev.target.checked;rc.doneAt=rc.done?stamp():undefined;}
       touch(c);save();renderClient(c);
       if(wasPros)say(`${msOf(c,k).name} checked. ${c.first} moved from Prospects to Active.`);
       else if(ev.target.checked)say(`${msOf(c,k).name} checked. The update email is ready to copy.`);
