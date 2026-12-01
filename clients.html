@@ -1460,7 +1460,8 @@ dialog form{padding:16px;display:grid;gap:12px}
       const tr=S.ms&&S.ms.querySelector(".tracker");
       const tb=tr?box("panel trackbar",[tr]):null;
       // Left side bar picks what shows in the work area; everything else waits out of sight.
-      const view=sideView[c.id]||"overview", ci=cdInfo(c), oc=openConds(c).length, nn=(c.notes||[]).filter(n=>!n.auto&&!isEmail(n)).length;
+      // Prospects open on Notes / Emails, loans on Overview; a pick lasts until the client's status changes.
+      const sv=sideView[c.id], view=sv&&sv.st===(c.status||"active")?sv.v:c.status==="prospect"?"notes":"overview", ci=cdInfo(c), oc=openConds(c).length, nn=(c.notes||[]).filter(n=>!n.auto&&!isEmail(n)).length;
       const cdTag=!ci.close?"":ci.level==="ok"?"OK":ci.level==="late"?"Late":ci.level==="wait"?"":"Due";
       const ITEMS=[["overview","Overview",""],["ms","Milestones",`${doneCount(c)}/${mainOf(c).length}`],["conds","Conditions",oc?String(oc):""],["notes","Notes / Emails",nn?String(nn):""],
         ["cd","Closing Disclosure",cdTag],["docs","Document request",""],["mail","Send an update",lastUpdate(c)?fmtShort(new Date(lastUpdate(c).t)):""],["proc","Send to processor",lastProc(c)?fmtShort(new Date(lastProc(c).t)):""]];
@@ -2072,7 +2073,7 @@ dialog form{padding:16px;display:grid;gap:12px}
   document.addEventListener("click",async ev=>{
     const t=ev.target.closest("[data-act],[data-tab],[data-open],[data-status],[data-delnote],[data-delcond],[data-condup],[data-conddown],[data-condto],[data-sort],[data-side],[data-condedit]");if(!t)return;
     if(t.dataset.condedit){const c0=curClient();if(c0){condEdit=t.dataset.condedit;renderClient(c0);const e=$("condEditTxt");if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}}return;}
-    if(t.dataset.side){const c0=curClient();if(c0){sideView[c0.id]=t.dataset.side;const y=scrollY;renderClient(c0);scrollTo(0,y);}return;}
+    if(t.dataset.side){const c0=curClient();if(c0){sideView[c0.id]={v:t.dataset.side,st:c0.status||"active"};const y=scrollY;renderClient(c0);scrollTo(0,y);}return;}
     if(t.dataset.sort){const k=t.dataset.sort;if(sortKey===k)sortDir=-sortDir;else{sortKey=k;sortDir=["name","loan","next","cd","closing"].includes(k)?1:-1;}renderList();return;}
     const c=curClient();
     if(t.dataset.tab){tab=t.dataset.tab;renderList();return;}
