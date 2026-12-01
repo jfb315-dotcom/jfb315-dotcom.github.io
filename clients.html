@@ -357,6 +357,9 @@ details.phms[open]>summary{border-bottom:0}
 .notes .auto .txt{color:var(--muted);font-style:italic}
 .notes .x{background:none;border:0;color:var(--muted);cursor:pointer;font-size:var(--t-lg);line-height:1;padding:2px 8px;grid-row:1/3;grid-column:2;align-self:start}
 .notes .x:hover{color:var(--bad)}
+.notes li.nedit{grid-template-columns:minmax(0,1fr)}
+.notes li.nedit textarea{width:100%;padding:8px;border:1px solid var(--ink);background:var(--panel);color:var(--ink);font:inherit;resize:vertical}
+.notes li.nedit .acts{display:flex;gap:8px}
 .tbtn.mic[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:var(--panel)}
 .micmsg{align-self:center}
 .alog{margin-top:12px;border-top:1px solid var(--rule);padding-top:8px}
@@ -742,7 +745,7 @@ dialog form{padding:16px;display:grid;gap:12px}
   // Open conditions first, then cleared ones; each group in number order.
   const sortedConds=(c,who)=>(numberConds(c),(c.conds||[]).filter(x=>!who||whoOf(x)===who).sort((a,b)=>(a.done-b.done)||(gIdx(a)-gIdx(b))||(ord(a)-ord(b))));
   let condWho="b";
-  let condOpen={}, clearedOpen={}, addOpen={}, condEdit=null;
+  let condOpen={}, clearedOpen={}, addOpen={}, condEdit=null, noteEdit=null;
 
   // ---------- Storage (this browser only) ----------
   const KEY="clients-v1";
@@ -1076,6 +1079,10 @@ dialog form{padding:16px;display:grid;gap:12px}
     return out;
   }
 
+  // Editing a note: Ctrl+Enter saves, Esc cancels (plain Enter starts a new line).
+  document.addEventListener("keydown",e=>{if(e.target.id!=="noteEditTxt")return;
+    if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();const b=document.querySelector('[data-act="noteSave"]');if(b)b.click();}
+    else if(e.key==="Escape"){const b=document.querySelector('[data-act="noteCancel"]');if(b)b.click();}});
   document.addEventListener("keydown",e=>{if(e.target.id!=="condEditTxt")return;
     if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();const b=document.querySelector('[data-act="condSave"]');if(b)b.click();}
     else if(e.key==="Escape"){const b=document.querySelector('[data-act="condCancel"]');if(b)b.click();}});
@@ -1704,9 +1711,12 @@ dialog form{padding:16px;display:grid;gap:12px}
             <label class="field" style="margin-top:12px"><span class="muted" style="font-weight:600">Add a note</span><textarea id="noteTxt" placeholder="Called about appraisal, waiting on HOA cert…"></textarea></label>
             <div class="acts" style="margin-top:8px"><button class="tbtn primary" data-act="addNote">Add note</button>${SR?`<button class="tbtn mic" type="button" data-act="talk" aria-pressed="false">🎤 Talk</button>`:""}<span class="micmsg small muted" id="micMsg" role="status"></span></div>
             ${(()=>{const all=(c.notes||[]).slice().reverse(), mails=all.filter(isEmail), mine=all.filter(nt=>!isEmail(nt)&&!nt.auto), auto=all.filter(nt=>!isEmail(nt)&&nt.auto);
-              const li=(nt,txt)=>`<li class="${nt.auto?"auto":""}"><span class="when">${fmtStamp(nt.t)}</span><span class="txt">${esc(txt??nt.text)}</span><button class="x" data-delnote="${nt.t}" aria-label="Delete">×</button></li>`;
+              // Your own notes can be edited; emails sent and the activity log are a record, so they can only be deleted.
+              const li=(nt,txt,ed)=>ed&&noteEdit===nt.t?`<li class="nedit"><span class="when">${fmtStamp(nt.t)}</span><textarea id="noteEditTxt" rows="3" aria-label="Edit note">${esc(nt.text)}</textarea>
+                <span class="acts"><button class="tbtn primary" type="button" data-act="noteSave" data-t="${esc(nt.t)}">Save</button><button class="tbtn" type="button" data-act="noteCancel">Cancel</button></span></li>`
+                :`<li class="${nt.auto?"auto":""}"><span class="when">${fmtStamp(nt.t)}${nt.edited?` <span class="muted">· edited ${esc(fmtStamp(nt.edited))}</span>`:""}${ed?` <button type="button" class="linkbtn" data-noteedit="${esc(nt.t)}">Edit</button>`:""}</span><span class="txt">${esc(txt??nt.text)}</span><button class="x" data-delnote="${nt.t}" aria-label="Delete">×</button></li>`;
               // Your notes first, then every email you copied, then other automatic entries in a collapsed log.
-              return `<h3 class="nsub">Notes</h3><ul class="notes">${mine.map(nt=>li(nt)).join("")||`<li><span class="txt muted">No notes yet.</span></li>`}</ul>`+
+              return `<h3 class="nsub">Notes</h3><ul class="notes">${mine.map(nt=>li(nt,null,true)).join("")||`<li><span class="txt muted">No notes yet.</span></li>`}</ul>`+
                 `<h3 class="nsub">Emails sent <span class="muted small">(${mails.length})</span></h3><ul class="notes mails">${mails.map(nt=>li(nt,emailText(nt))).join("")||`<li><span class="txt muted">No emails copied yet.</span></li>`}</ul>`+
                 (auto.length?`<details class="alog"${logOpen[c.id]?" open":""} data-alog="${c.id}"><summary>Activity log (${auto.length})</summary><ul class="notes">${auto.map(nt=>li(nt)).join("")}</ul></details>`:"");})()}
           </div>
@@ -2095,7 +2105,8 @@ dialog form{padding:16px;display:grid;gap:12px}
   // ---------- Clicks ----------
   const curClient=()=>{const m=location.hash.match(/client=([\w]+)/);return m&&clients.find(x=>x.id===m[1]);};
   document.addEventListener("click",async ev=>{
-    const t=ev.target.closest("[data-act],[data-tab],[data-open],[data-status],[data-delnote],[data-delcond],[data-condup],[data-conddown],[data-condto],[data-sort],[data-side],[data-condedit]");if(!t)return;
+    const t=ev.target.closest("[data-act],[data-tab],[data-open],[data-status],[data-delnote],[data-delcond],[data-condup],[data-conddown],[data-condto],[data-sort],[data-side],[data-condedit],[data-noteedit]");if(!t)return;
+    if(t.dataset.noteedit){const c0=curClient();if(c0){noteEdit=t.dataset.noteedit;renderClient(c0);const e=$("noteEditTxt");if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}}return;}
     if(t.dataset.condedit){const c0=curClient();if(c0){condEdit=t.dataset.condedit;renderClient(c0);const e=$("condEditTxt");if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}}return;}
     if(t.dataset.side){const c0=curClient();if(c0){sideView[c0.id]={v:t.dataset.side,st:c0.status||"active"};const y=scrollY;renderClient(c0);scrollTo(0,y);}return;}
     if(t.dataset.sort){const k=t.dataset.sort;if(sortKey===k)sortDir=-sortDir;else{sortKey=k;sortDir=["name","loan","next","cd","closing"].includes(k)?1:-1;}renderList();return;}
@@ -2118,6 +2129,9 @@ dialog form{padding:16px;display:grid;gap:12px}
       case "condSave":{const x=(c.conds||[]).find(y=>y.id===t.dataset.id), v=($("condEditTxt").value||"").replace(/\s+/g," ").trim();
         if(x&&v){x.text=v;touch(c);save();}condEdit=null;renderClient(c);if(x&&v)say("Condition updated.");break;}
       case "condCancel":condEdit=null;renderClient(c);break;
+      case "noteSave":{const n=(c.notes||[]).find(x=>x.t===t.dataset.t), v=($("noteEditTxt").value||"").trim();
+        if(n&&v&&v!==n.text){n.text=v;n.edited=stamp();touch(c);save();say("Note updated.");}noteEdit=null;renderClient(c);break;}
+      case "noteCancel":noteEdit=null;renderClient(c);break;
       case "procAll":{const open=openConds(c), set=procSel[c.id]=procSel[c.id]||new Set(), all=open.every(x=>set.has(x.id));
         open.forEach(x=>all?set.delete(x.id):set.add(x.id));renderClient(c);break;}
       case "procKind":procKind[c.id]=t.dataset.k;renderClient(c);break;
