@@ -19,7 +19,7 @@ what changed, where to click, what he will see. No code, file names or git terms
 | `index.html` | Market dashboard. Reads `data/market.json`. Charts, alert level, quick links, "My tools" tiles, color scheme picker. |
 | `checklist.html` | Document request email builder (borrower type, loan type, checked items, tips, upload button). |
 | `clients.html` | Client tracker, the biggest and most-changed file. Client list, client page, milestones, conditions, notes, emails, CD (TRID) dates, print sheet, backup. |
-| `site.css` | The design system: color tokens for every scheme, the text and spacing scales, base styles, the top bar's styles, phone tap sizes. Loaded as `site.css?v=3`. |
+| `site.css` | The design system: color tokens for every scheme, the text and spacing scales, base styles, the top bar's styles, phone tap sizes. Loaded as `site.css?v=4`. |
 | `brand.js` | Fills the empty `#brandbar` at the top of every page with the logo and the Dashboard / Clients / Document request buttons. Loaded as `brand.js?v=8`. |
 | `data/market.json` | Written only by the workflow. Never edit by hand. |
 | `scripts/fetch_fred.py` | Pulls FRED series and release dates (standard library only). Holds the Fed meeting date list. |
@@ -100,7 +100,7 @@ Storage keys in use (keep the names; old data must keep loading):
   (order for "Next"). Saved clients hold these keys, so do not rename or drop steps casually.
   Refi/HECM (`kindOf`) rename steps and add sub-steps: use `msOf(c,k)`, `mainOf(c)`, `msList(c)`, `pathOf(c)`,
   never `MS`/`MAIN` directly. Refi `price` = estimated value; `rescInfo` uses the TRID business-day rule.
-- Statuses: `active`, `prospect`, `inactive` (none = active). Conditions: `who` is `b`/`lo`/`r`; `pos` is the drag
+- Statuses: `active`, `prospect`, `inactive` (none = active; inactive shows as Closed or Lost by `endAs`, see `endOf`). Conditions: `who` is `b`/`lo`/`r`; `pos` is the drag
   order; the shown number is the place in its section (`posOf`); `n` is the reference number, `uw` = processor's.
 - Phone inputs are `type="tel"` and format themselves to `555-201-4400` (`fmtPhone`).
 - Realtor, title company, closer, lender and processor suggestions come from `contactBook()`:
@@ -136,7 +136,7 @@ John pastes emails into classic Outlook, which strips most CSS. Email markup mus
   `--muted`, `--rule` (borders), `--brass` (the one accent; text on it is `--onbrass`),
   `--good` (solid fills) / `--goodtxt` (green text) / `--goodbg`, `--bad` / `--badbg`, `--tipbg`,
   `--condbg` / `--condrule` (the green tint on the conditions box).
-  They are redefined for dark mode and each scheme (classic, forest, burgundy, harbor, night)
+  They are redefined for dark mode and each scheme (classic, forest, burgundy, harbor, night, website = slate/gold, Poppins + Source Sans 3)
   picked on the dashboard and stored in `theme`. A hard-coded color breaks in dark mode; a new
   token goes in every scheme block and must pass 4.5:1 contrast on `--paper` and `--panel`.
 - Text sizes: only `var(--t-xs)` .75, `--t-sm` .875, `--t-md` 1, `--t-lg` 1.125, `--t-xl` 1.5,
