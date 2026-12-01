@@ -1821,7 +1821,7 @@ dialog form{padding:16px;display:grid;gap:12px}
     const cards=card("Borrower",fullName(c),[c.phone,c.email])+(coName(c)?card("Co-borrower",coName(c),[c.coPhone,c.coEmail]):"")+
       (R&&!c.realtor&&!c.tcName?card("Current lender",c.curLender,[c.payoff&&"Payoff "+fmtMoney(c.payoff),c.curRate&&fmtRate(c.curRate),c.curPmt&&fmtMoney(c.curPmt)+"/mo"]):card("Realtor",c.realtor,[c.realtorPhone,c.realtorEmail],c.tcName||c.tcPhone?`<div class="x"><span class="r">TC</span> ${E([c.tcName,c.tcPhone].filter(Boolean).join(" · "))}</div>`:""))+
       card("Title company",c.title,[c.titlePhone,c.titleAddr],`<div class="x"><span class="r">Closer</span> ${c.closer?E(c.closer):"______________"}</div>`)+
-      card("Lender",c.lender,[c.lenderUrl])+card("Processor",c.procName,[c.procEmail]);
+      card("Lender",c.lender,[])+card("Processor",c.procName,[c.procEmail]);
     const dl=(l,v)=>`<tr${v?"":' class="blank"'}><td>${l}</td><td>${v||"&nbsp;"}</td></tr>`, two=(a,b)=>a||b?`${a||"____"} / ${b||"____"}`:"";
     const dates=dl(E(msOf(c,"contract").name),dShort(c.ms.contract))+(R?dl("Payoff ordered / received",two(dShort(c.ms.payoffOrd),dShort(c.ms.payoffRecv))):"")+dl("Disclosures sent / signed",two(dShort(c.ms.discSent),dShort(c.ms.discSigned)))+
       dl("Appraisal ordered / received",two(dShort(c.ms.apprOrdered),dShort(c.ms.apprRecv)))+(hasRep(c)?dl("Final inspection ordered / received",two(dShort(c.ms.fiOrdered),dShort(c.ms.fiRecv))):"")+dl("Rate locked / expires",L.locked?two(dShort(c.lockDate),L.exp?fmtShort(L.exp):""):"")+
