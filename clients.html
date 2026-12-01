@@ -1654,13 +1654,14 @@ dialog form{padding:16px;display:grid;gap:12px}
           <div class="panel" data-sec="proc">
             <h2>Send to processor</h2>
             ${(()=>{const L=lastProc(c);return L?`<p class="lastsent">Last sent to processor <b>${fmtStamp(L.t)}</b><br><span class="muted">${esc(emailText(L).split("\n")[0].replace(/^To processor: /,""))}</span></p>`:`<p class="lastsent muted">Nothing sent to the processor yet.</p>`;})()}
-            <p class="muted small" style="margin:4px 0 12px">Check the conditions you've put in the share folder, then copy the email for your processor.</p>
+            <div class="seg" role="group" aria-label="Email to send" style="margin:4px 0 8px">${[["conds","Conditions"],["new","New file"]].map(([k,l])=>`<button type="button" data-act="procKind" data-k="${k}" aria-pressed="${(procKind[c.id]||"conds")===k}">${l}</button>`).join("")}</div>
+            <p class="muted small" style="margin:0 0 12px">${procKind[c.id]==="new"?"Sends the borrower, loan, closing, title company, realtor and loan info from this file. Fill in anything missing with Edit first.":"Check the conditions you've put in the share folder, then copy the email for your processor."}</p>
             <div class="fgrid">
               <label class="field">Processor's name<input id="procName" list="dlProc" value="${esc(c.procName||"")}" autocomplete="off" placeholder="Name"></label>
               <label class="field">Processor's email<input id="procEmail" value="${esc(c.procEmail||"")}" inputmode="email" autocomplete="off" placeholder="name@company.com"></label>
             </div>
             <datalist id="dlProc">${[...contactBook().P.values()].map(x=>`<option value="${esc(x.name)}">${esc(x.procEmail||"")}</option>`).join("")}</datalist>
-            ${(()=>{const open=openConds(c);if(!open.length)return `<p class="muted" style="margin:12px 0 0">No open conditions right now.</p>`;
+            ${procKind[c.id]==="new"?"":(()=>{const open=openConds(c);if(!open.length)return `<p class="muted" style="margin:12px 0 0">No open conditions right now.</p>`;
               const sel=procSel[c.id]||new Set();
               return `<div class="psel"><div class="pselhead"><b>Conditions in the share folder</b><button type="button" class="linkbtn" data-act="procAll">${open.every(x=>sel.has(x.id))?"Clear all":"Select all"}</button></div>`+
                 open.map(x=>`<label><input type="checkbox" data-psel="${x.id}"${sel.has(x.id)?" checked":""}> <span>${posOf(c,x)}. ${esc(x.text)} <span class="muted small">(${whoName(x)}${x.uw?`, #${x.n} on their list`:""})</span></span></label>`).join("")+`</div>`;})()}
@@ -1718,8 +1719,28 @@ dialog form{padding:16px;display:grid;gap:12px}
   // Emails copied from this page or the document request page; older entries are recognized by their wording.
   const lastProc=c=>(c.notes||[]).filter(x=>isEmail(x)&&/^To processor/.test(emailText(x))).sort((a,b)=>String(b.t).localeCompare(String(a.t)))[0]||null;
   // Email to the processor: the checked conditions that are now in the folder.
-  let procSel={}, procMsgs={};
+  let procSel={}, procMsgs={}, procKind={};
+  // New file email: the details from the boxes at the top of the client page, one labeled line each.
+  function buildProcNew(c){
+    const me=(()=>{try{return localStorage.getItem("req-me")||"";}catch(e){return "";}})().trim(), note=(procMsgs[c.id]||"").trim();
+    const who=[fullName(c),coName(c)].filter(Boolean).join(" & "), hello=new Date().getHours()<12?"Morning,":"Here you go.";
+    const F="font-family:Calibri,Arial,Helvetica,sans-serif;font-size:11pt;line-height:1.4";
+    const j=(...a)=>a.filter(Boolean).join(" · ");
+    const when=c.closingAt?fmtWhen(c.closingAt):c.closing?fmt(c.closing)+" (target)":"";
+    const R=[["Borrower",j(fullName(c),c.phone,c.email)],["Co-borrower",coName(c)?j(coName(c),c.coPhone,c.coEmail):""],["Property",c.address],
+      ["Loan",j(loanName(c),WHO[c.who]?WHO[c.who]+" borrower":"")],["Lender",c.lender],["Closing",when],
+      ["Title company",j(c.title,c.titlePhone,c.titleAddr)],["Closer",c.closer],["Realtor",j(c.realtor,c.realtorPhone,c.realtorEmail)],
+      ["Transaction coordinator",j(c.tcName,c.tcPhone,c.tcEmail)],...loanNums(c)].filter(([,v])=>v);
+    const rows=R.map(([k,v])=>`<tr><td valign="top" style="padding:0 14px 4px 0;${F};white-space:nowrap"><b>${esc(k)}</b></td><td valign="top" style="padding:0 0 4px 0;${F}">${esc(v)}</td></tr>`).join("");
+    const p=t=>`<p style="margin:0 0 10px 0">${t}</p>`;
+    const html=`<div style="${F}">`+p(hello)+p(`I've put a new file for ${esc(who)} in the share folder. Here are the details:`)+
+      `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:0 0 10px 0">${rows}</table>`+
+      (note?p(esc(note).replace(/\n/g,"<br>")):"")+`<p style="margin:0">Thank you,<br>${esc(me||"[Your name]")}</p></div>`;
+    const text=[hello,"",`I've put a new file for ${who} in the share folder. Here are the details:`,"",...R.map(([k,v])=>`${k}: ${v}`),"",...(note?[note,""]:[]),"Thank you,",me||"[Your name]"].join("\n");
+    return {subject:`New file: ${who}`,html,text,list:[],isNew:true};
+  }
   function buildProc(c){
+    if(procKind[c.id]==="new")return buildProcNew(c);
     const sel=procSel[c.id]||new Set(), list=openConds(c).filter(x=>sel.has(x.id)), me=(()=>{try{return localStorage.getItem("req-me")||"";}catch(e){return "";}})().trim();
     const who=[fullName(c),coName(c)].filter(Boolean).join(" & "), first=(c.procName||"").trim().split(/\s+/)[0]||"", note=(procMsgs[c.id]||"").trim();
     const subject=`${who}: conditions in the share folder`;
@@ -2072,7 +2093,11 @@ dialog form{padding:16px;display:grid;gap:12px}
       case "condCancel":condEdit=null;renderClient(c);break;
       case "procAll":{const open=openConds(c), set=procSel[c.id]=procSel[c.id]||new Set(), all=open.every(x=>set.has(x.id));
         open.forEach(x=>all?set.delete(x.id):set.add(x.id));renderClient(c);break;}
-      case "copyProc":{const e=buildProc(c);if(!e.list.length){say("Check the conditions you put in the share folder first.");break;}
+      case "procKind":procKind[c.id]=t.dataset.k;renderClient(c);break;
+      case "copyProc":{const e=buildProc(c);
+        if(e.isNew){if(await copyRich(e.html,e.text)){c.notes=c.notes||[];c.notes.push({t:stamp(),kind:"email",auto:true,subj:e.subject,text:"To processor: New file"});
+          touch(c);save();renderClient(c);say("Email copied and logged under Emails sent. Paste it into a new Outlook message.");}break;}
+        if(!e.list.length){say("Check the conditions you put in the share folder first.");break;}
         if(await copyRich(e.html,e.text)){c.notes=c.notes||[];
           c.notes.push({t:stamp(),kind:"email",auto:true,subj:e.subject,text:`To processor: ${e.list.length} condition${e.list.length===1?"":"s"} in the share folder\n${e.list.map(x=>(x.uw?x.n+". ":"• ")+x.text).join("\n")}`});
           touch(c);save();procSel[c.id]=new Set();renderClient(c);say("Email copied and logged under Emails sent. Paste it into a new Outlook message.");}
