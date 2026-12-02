@@ -348,6 +348,8 @@ details.phms[open]>summary{border-bottom:0}
 .gnums b.ok{color:var(--goodtxt)}.gnums b.warn{color:var(--brass)}.gnums b.bad{color:var(--bad)}
 .psel{display:grid;gap:4px;margin-top:12px;padding:12px;background:var(--paper);border:1px solid var(--rule)}
 .pselhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pgrp{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--rule);font-size:var(--t-xs);font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.pgrp .linkbtn{text-transform:none;letter-spacing:0;font-size:var(--t-sm)}
 .psel label{display:flex;gap:8px;align-items:flex-start;cursor:pointer;padding:4px 0}
 .psel input{margin-top:4px;flex:none}
 .lastsent{margin:8px 0 0;padding:8px 12px;background:var(--paper);border-left:4px solid var(--goodtxt);font-size:var(--t-sm)}
@@ -1696,7 +1698,10 @@ dialog form{padding:16px;display:grid;gap:12px}
             ${procKind[c.id]==="new"?"":(()=>{const open=openConds(c);if(!open.length)return `<p class="muted" style="margin:12px 0 0">No open conditions right now.</p>`;
               const sel=procSel[c.id]||new Set();
               return `<div class="psel"><div class="pselhead"><b>Conditions in the share folder</b><button type="button" class="linkbtn" data-act="procAll">${open.every(x=>sel.has(x.id))?"Clear all":"Select all"}</button></div>`+
-                open.map(x=>`<label><input type="checkbox" data-psel="${x.id}"${sel.has(x.id)?" checked":""}> <span>${posOf(c,x)}. ${esc(x.text)} <span class="muted small">(${whoName(x)}${x.uw?`, #${x.n} on their list`:""})</span></span></label>`).join("")+`</div>`;})()}
+                // Grouped like the Conditions box, so loan officer and realtor items are easy to find; each group has its own select all.
+                CGROUPS.map(([w,label])=>{const g=open.filter(x=>whoOf(x)===w);if(!g.length)return "";
+                  return `<div class="pgrp"><span>${label} (${g.length})</span><button type="button" class="linkbtn" data-act="procGrp" data-who="${w}">${g.every(x=>sel.has(x.id))?"Clear":"Select all"}</button></div>`+
+                    g.map(x=>`<label><input type="checkbox" data-psel="${x.id}"${sel.has(x.id)?" checked":""}> <span>${posOf(c,x)}. ${esc(x.text)}${x.uw?` <span class="muted small">(#${x.n} on their list)</span>`:""}</span></label>`).join("");}).join("")+`</div>`;})()}
             <label class="field" style="margin-top:12px">Note to add <span class="muted" style="font-weight:400">(optional)</span><textarea id="procMsg" placeholder="The pay stub covers two pay periods.">${esc(procMsgs[c.id]||"")}</textarea></label>
             <div class="acts" style="margin-top:12px">
               <button class="tbtn primary" data-act="copyProc">Copy email</button>
@@ -2132,6 +2137,8 @@ dialog form{padding:16px;display:grid;gap:12px}
       case "noteSave":{const n=(c.notes||[]).find(x=>x.t===t.dataset.t), v=($("noteEditTxt").value||"").trim();
         if(n&&v&&v!==n.text){n.text=v;n.edited=stamp();touch(c);save();say("Note updated.");}noteEdit=null;renderClient(c);break;}
       case "noteCancel":noteEdit=null;renderClient(c);break;
+      case "procGrp":{const g=openConds(c,t.dataset.who), set=procSel[c.id]=procSel[c.id]||new Set(), all=g.every(x=>set.has(x.id));
+        g.forEach(x=>all?set.delete(x.id):set.add(x.id));renderClient(c);break;}
       case "procAll":{const open=openConds(c), set=procSel[c.id]=procSel[c.id]||new Set(), all=open.every(x=>set.has(x.id));
         open.forEach(x=>all?set.delete(x.id):set.add(x.id));renderClient(c);break;}
       case "procKind":procKind[c.id]=t.dataset.k;renderClient(c);break;
@@ -2251,7 +2258,8 @@ dialog form{padding:16px;display:grid;gap:12px}
     if(ev.target.dataset.condmove!==undefined){const x=(c.conds||[]).find(y=>y.id===ev.target.dataset.condmove), to=ev.target.value;
       if(x&&to){x.pos=nextPos(c,to);x.who=to;touch(c);save();renderClient(c);say(`Moved to ${whoName(x)} conditions.`);}return;}
     if(ev.target.dataset.psel){const set=procSel[c.id]=procSel[c.id]||new Set();ev.target.checked?set.add(ev.target.dataset.psel):set.delete(ev.target.dataset.psel);
-      const all=openConds(c).every(x=>set.has(x.id)), b=document.querySelector('[data-act="procAll"]');if(b)b.textContent=all?"Clear all":"Select all";renderProc(c);return;}
+      const all=openConds(c).every(x=>set.has(x.id)), b=document.querySelector('[data-act="procAll"]');if(b)b.textContent=all?"Clear all":"Select all";
+      document.querySelectorAll('[data-act="procGrp"]').forEach(gb=>{gb.textContent=openConds(c,gb.dataset.who).every(x=>set.has(x.id))?"Clear":"Select all";});renderProc(c);return;}
     if(ev.target.dataset.ctcchk){c.ctcChk=c.ctcChk||{};c.ctcChk[ev.target.dataset.ctcchk]=ev.target.checked;touch(c);save();renderClient(c);return;}
     if(ev.target.dataset.cd){c[ev.target.dataset.cd]=ev.target.value;touch(c);save();renderClient(c);return;}
     if(ev.target.hasAttribute("data-closeat")){c.closingAt=ev.target.value;delete annMsg[c.id+"closingSched"];touch(c);save();renderClient(c);return;}
