@@ -358,6 +358,8 @@ details.phms[open]>summary{border-bottom:0}
 .notes .x{background:none;border:0;color:var(--muted);cursor:pointer;font-size:var(--t-lg);line-height:1;padding:2px 8px;grid-row:1/3;grid-column:2;align-self:start}
 .notes .x:hover{color:var(--bad)}
 .notes li.nedit{grid-template-columns:minmax(0,1fr)}
+.spokeck{display:flex;align-items:center;gap:8px;margin-top:8px;font-weight:600;cursor:pointer}
+.spoketag{display:inline-block;font-size:var(--t-xs);font-weight:700;border-radius:999px;padding:0 8px;border:1px solid var(--goodtxt);color:var(--goodtxt)}
 .notes li.nedit textarea{width:100%;padding:8px;border:1px solid var(--ink);background:var(--panel);color:var(--ink);font:inherit;resize:vertical}
 .notes li.nedit .acts{display:flex;gap:8px}
 .tbtn.mic[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:var(--panel)}
@@ -779,6 +781,10 @@ dialog form{padding:16px;display:grid;gap:12px}
   // Inactive files are Closed or Lost (endAs). Older inactive files without it count as Closed if they reached Clear to close.
   const endOf=c=>c.status!=="inactive"?"":c.endAs||(c.ms&&(c.ms.ctc||c.ms.funded)?"closed":"lost");
   // Age of a prospect from the day the file was made (older files: their first note, else last activity); red from 30 days.
+  const lastSpoke=c=>(c.notes||[]).filter(n=>n.spoke).map(n=>n.t).sort().pop()||"";
+  const spokeCell=c=>{const t=lastSpoke(c);if(!t)return `<span class="muted">—</span>`;const d=new Date(t), n=new Date();
+    const days=Math.round((new Date(n.getFullYear(),n.getMonth(),n.getDate())-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/864e5);
+    return `${fmt(ymd(d))} <span class="muted small">${days===0?"today":days===1?"yesterday":days+" days ago"}</span>`;};
   const createdOf=c=>c.created||((c.notes||[]).map(n=>n.t).sort()[0])||c.updated||"";
   const ageDays=c=>{const t=createdOf(c);if(!t)return null;
     const d=new Date(t), n=new Date();return Math.floor((new Date(n.getFullYear(),n.getMonth(),n.getDate())-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/864e5);};
@@ -901,7 +907,7 @@ dialog form{padding:16px;display:grid;gap:12px}
     name:c=>fullName(c).toLowerCase(), loan:c=>(LOANS[c.loan]||"")+(PURP[c.purpose]||""), stage:c=>doneCount(c),
     next:c=>(nextStep(c)||{name:"~"}).name, conds:c=>openConds(c).length, proc:c=>procOf(c)||"",
     closing:c=>c.closingAt?c.closingAt.slice(0,10):c.closing||"", cd:c=>({late:0,urgent:1,due:2,wait:3,ok:4}[cdInfo(c).level]??5),
-    updated:c=>c.updated||"", created:c=>createdOf(c)};
+    updated:c=>c.updated||"", created:c=>createdOf(c), spoke:c=>lastSpoke(c)};
   function sorter(){
     const f=SORTS[sortKey]||SORTS.updated;
     return (a,b)=>{let x=f(a),y=f(b);
@@ -915,7 +921,7 @@ dialog form{padding:16px;display:grid;gap:12px}
     return `<span class="cdtag ${ci.level}">${ci.level==="late"?"CD late":ci.level==="urgent"||ci.sent?"Receipt by "+fmtDay(ci.recvBy):"Send by "+fmtDay(ci.sendBy)}</span>`;}
   function listTable(list){
     const PR=tab==="prospect";
-    const H=PR?[["name","Client"],["loan","Loan"],["created","Age"],["created","Created"],["updated","Last activity"]]
+    const H=PR?[["name","Client"],["loan","Loan"],["created","Age"],["spoke","Last communication"],["created","Created"],["updated","Last activity"]]
       :[["name","Client"],["loan","Loan"],["stage","Progress"],["next","Next step"],["conds","Open cond."],["proc","Processing"],["closing","Closing"],["cd","CD"],["updated","Last activity"]];
     return `<table class="ctable"><thead><tr>${H.map(([k,l])=>`<th scope="col"><button data-sort="${k}"${sortKey===k?` aria-sort="${sortDir<0?"descending":"ascending"}"`:""}>${l}${sortKey===k?(sortDir<0?" ▼":" ▲"):""}</button></th>`).join("")}</tr></thead><tbody>${list.map(c=>{
       const stg=stageOf(c), cur=current(c), nx=nextStep(c), oc=openConds(c).length;
@@ -923,6 +929,7 @@ dialog form{padding:16px;display:grid;gap:12px}
       if(PR)return `<tr data-open="${c.id}">
         <td><button class="nmb" data-open="${c.id}">${esc(fullName(c))}${coName(c)?` <span class="co">&amp; ${esc(coName(c))}</span>`:""}</button>${c.address?`<div class="ad">${esc(c.address)}</div>`:""}</td>
         <td>${esc(loanName(c))}</td><td>${ageTag(c)||`<span class="muted">—</span>`}</td>
+        <td class="dt">${spokeCell(c)}</td>
         <td class="dt">${createdOf(c)?fmt(createdOf(c).slice(0,10)):"—"}</td>
         <td class="dt">${c.updated?fmt(c.updated.slice(0,10)):"—"}</td></tr>`;
       return `<tr data-open="${c.id}">
@@ -939,7 +946,7 @@ dialog form{padding:16px;display:grid;gap:12px}
   function listPhone(list){
     return `<ul class="rows">${list.map(c=>{const cur=current(c);
       return `<li><button class="prow" data-open="${c.id}"><div class="nm">${esc(fullName(c))}${isCTC(c)?` <span class="ctcbadge">🎉 CTC</span>`:""}</div>
-        <div class="ps"><span>${c.status==="prospect"?ageTag(c):cur?esc(cur.name):"Not started"}</span><span>${c.status==="prospect"?(createdOf(c)?"Created "+fmt(createdOf(c).slice(0,10)):""):closingOf(c)?"Closing "+closingOf(c):""}</span></div></button></li>`;}).join("")}</ul>`;
+        <div class="ps"><span>${c.status==="prospect"?ageTag(c):cur?esc(cur.name):"Not started"}</span><span>${c.status==="prospect"?(lastSpoke(c)?"Spoke "+fmt(ymd(new Date(lastSpoke(c)))):createdOf(c)?"Created "+fmt(createdOf(c).slice(0,10)):""):closingOf(c)?"Closing "+closingOf(c):""}</span></div></button></li>`;}).join("")}</ul>`;
   }
 
   // ---------- Client list ----------
@@ -980,7 +987,7 @@ dialog form{padding:16px;display:grid;gap:12px}
           <div>${c.status==="prospect"?ageTag(c):`<div class="mini" aria-label="${n} of ${mainOf(c).length} steps complete">${mini}</div>
             <div class="stat"><span><b>${cur?esc(cur.name):"Not started"}</b>${cur?" · "+fmt(c.ms[cur.k]):""}</span>
             <span class="muted">${nx?"Next: "+esc(nx.name):"Done"}</span></div>`}</div>
-          <dl class="dates">${c.status==="prospect"?`<div><dt>Created</dt><dd>${createdOf(c)?fmt(createdOf(c).slice(0,10)):"—"}</dd></div>`:`<div><dt>Processing</dt><dd>${procOf(c)?fmt(procOf(c)):"—"}</dd></div><div><dt>Closing</dt><dd>${closingOf(c)||"—"}</dd></div>`}<div><dt>Last activity</dt><dd>${c.updated?fmt(c.updated.slice(0,10)):"—"}</dd></div></dl>
+          <dl class="dates">${c.status==="prospect"?`<div><dt>Last communication</dt><dd>${spokeCell(c)}</dd></div><div><dt>Created</dt><dd>${createdOf(c)?fmt(createdOf(c).slice(0,10)):"—"}</dd></div>`:`<div><dt>Processing</dt><dd>${procOf(c)?fmt(procOf(c)):"—"}</dd></div><div><dt>Closing</dt><dd>${closingOf(c)||"—"}</dd></div>`}<div><dt>Last activity</dt><dd>${c.updated?fmt(c.updated.slice(0,10)):"—"}</dd></div></dl>
         </button></li>`;}).join("")}</ul>`
       :`<div class="panel empty">${clients.length?(q?"No clients match that search.":`No ${tab} clients.`):`No clients yet. Press <b>+ New client</b> to add your first one.`}</div>`}`;
     const s=$("search");
@@ -1709,12 +1716,13 @@ dialog form{padding:16px;display:grid;gap:12px}
           <div class="panel" data-sec="notes">
             <h2>Notes / Emails sent</h2>
             <label class="field" style="margin-top:12px"><span class="muted" style="font-weight:600">Add a note</span><textarea id="noteTxt" placeholder="Called about appraisal, waiting on HOA cert…"></textarea></label>
+            <label class="spokeck"><input type="checkbox" id="noteSpoke"> Spoke with customer</label>
             <div class="acts" style="margin-top:8px"><button class="tbtn primary" data-act="addNote">Add note</button>${SR?`<button class="tbtn mic" type="button" data-act="talk" aria-pressed="false">🎤 Talk</button>`:""}<span class="micmsg small muted" id="micMsg" role="status"></span></div>
             ${(()=>{const all=(c.notes||[]).slice().reverse(), mails=all.filter(isEmail), mine=all.filter(nt=>!isEmail(nt)&&!nt.auto), auto=all.filter(nt=>!isEmail(nt)&&nt.auto);
               // Your own notes can be edited; emails sent and the activity log are a record, so they can only be deleted.
-              const li=(nt,txt,ed)=>ed&&noteEdit===nt.t?`<li class="nedit"><span class="when">${fmtStamp(nt.t)}</span><textarea id="noteEditTxt" rows="3" aria-label="Edit note">${esc(nt.text)}</textarea>
+              const li=(nt,txt,ed)=>ed&&noteEdit===nt.t?`<li class="nedit"><span class="when">${fmtStamp(nt.t)}</span><textarea id="noteEditTxt" rows="3" aria-label="Edit note">${esc(nt.text)}</textarea><label class="spokeck"><input type="checkbox" id="noteEditSpoke"${nt.spoke?" checked":""}> Spoke with customer</label>
                 <span class="acts"><button class="tbtn primary" type="button" data-act="noteSave" data-t="${esc(nt.t)}">Save</button><button class="tbtn" type="button" data-act="noteCancel">Cancel</button></span></li>`
-                :`<li class="${nt.auto?"auto":""}"><span class="when">${fmtStamp(nt.t)}${nt.edited?` <span class="muted">· edited ${esc(fmtStamp(nt.edited))}</span>`:""}${ed?` <button type="button" class="linkbtn" data-noteedit="${esc(nt.t)}">Edit</button>`:""}</span><span class="txt">${esc(txt??nt.text)}</span><button class="x" data-delnote="${nt.t}" aria-label="Delete">×</button></li>`;
+                :`<li class="${nt.auto?"auto":""}"><span class="when">${fmtStamp(nt.t)}${nt.edited?` <span class="muted">· edited ${esc(fmtStamp(nt.edited))}</span>`:""}${nt.spoke?` <span class="spoketag">Spoke with customer</span>`:""}${ed?` <button type="button" class="linkbtn" data-noteedit="${esc(nt.t)}">Edit</button>`:""}</span><span class="txt">${esc(txt??nt.text)}</span><button class="x" data-delnote="${nt.t}" aria-label="Delete">×</button></li>`;
               // Your notes first, then every email you copied, then other automatic entries in a collapsed log.
               return `<h3 class="nsub">Notes</h3><ul class="notes">${mine.map(nt=>li(nt,null,true)).join("")||`<li><span class="txt muted">No notes yet.</span></li>`}</ul>`+
                 `<h3 class="nsub">Emails sent <span class="muted small">(${mails.length})</span></h3><ul class="notes mails">${mails.map(nt=>li(nt,emailText(nt))).join("")||`<li><span class="txt muted">No emails copied yet.</span></li>`}</ul>`+
@@ -2130,7 +2138,8 @@ dialog form{padding:16px;display:grid;gap:12px}
         if(x&&v){x.text=v;touch(c);save();}condEdit=null;renderClient(c);if(x&&v)say("Condition updated.");break;}
       case "condCancel":condEdit=null;renderClient(c);break;
       case "noteSave":{const n=(c.notes||[]).find(x=>x.t===t.dataset.t), v=($("noteEditTxt").value||"").trim();
-        if(n&&v&&v!==n.text){n.text=v;n.edited=stamp();touch(c);save();say("Note updated.");}noteEdit=null;renderClient(c);break;}
+        const sp=!!($("noteEditSpoke")||{}).checked;
+        if(n&&v&&(v!==n.text||sp!==!!n.spoke)){n.text=v;if(sp)n.spoke=true;else delete n.spoke;n.edited=stamp();touch(c);save();say("Note updated.");}noteEdit=null;renderClient(c);break;}
       case "noteCancel":noteEdit=null;renderClient(c);break;
       case "procAll":{const open=openConds(c), set=procSel[c.id]=procSel[c.id]||new Set(), all=open.every(x=>set.has(x.id));
         open.forEach(x=>all?set.delete(x.id):set.add(x.id));renderClient(c);break;}
@@ -2188,8 +2197,8 @@ dialog form{padding:16px;display:grid;gap:12px}
         break;
       case "talk":startTalk(t);break;
       case "addNote":{stopTalk();
-        const v=$("noteTxt").value.trim();if(!v){$("noteTxt").focus();return;}
-        c.notes=c.notes||[];c.notes.push({t:stamp(),text:v});touch(c);save();renderClient(c);say("Note added.");break;}
+        const sp=$("noteSpoke").checked, v=$("noteTxt").value.trim()||(sp?"Spoke with customer":"");if(!v){$("noteTxt").focus();return;}
+        c.notes=c.notes||[];c.notes.push({t:stamp(),text:v,...(sp?{spoke:true}:{})});touch(c);save();renderClient(c);say(sp?"Note added. Last communication updated.":"Note added.");break;}
       case "copyMail":{
         const e=buildMail(c);
         if(await copyRich(e.html,e.text)){
