@@ -964,6 +964,7 @@ dialog form{padding:16px;display:grid;gap:12px}
           <button class="tbtn" data-act="backup"${clients.length?"":" disabled"}>Download backup</button>
           <button class="tbtn" data-act="restore">Restore backup</button>
           <button class="tbtn" data-act="importContacts">Import contacts</button>
+          <button class="tbtn" data-act="exportContacts">Export contacts</button>
           <button class="tbtn" data-act="report"${clients.some(c=>c.status!=="inactive")?"":" disabled"}>Print daily report</button>
         </div>
       </div>
@@ -1125,7 +1126,7 @@ dialog form{padding:16px;display:grid;gap:12px}
     if(/ (company|business|firm|organization|organisation|agency) /.test(t))return "company";if(/ (name|contact) /.test(t))return "name";return "";}
   function autoCols(head){const cols={};FIELDS.forEach(([k])=>cols[k]=-1);head.forEach((h,i)=>{const k=colKey(h);if(k&&cols[k]<0)cols[k]=i;});return cols;}
   const KINDS=[["realtors","Realtor"],["titles","Title company"],["lenders","Lender"],["closers","Closer"],["processors","Processor"],["tcs","Transaction coordinator"],["","Skip"]];
-  const guessKind=cat=>/realt|agent|broker/i.test(cat)?"realtors":/title|escrow|closing|settlement|attorney/i.test(cat)?"titles":/lend|wholesale|bank|investor/i.test(cat)?"lenders":/process/i.test(cat)?"processors":/coordinat|\btc\b/i.test(cat)?"tcs":"";
+  const guessKind=cat=>/closer/i.test(cat)?"closers":/realt|agent|broker/i.test(cat)?"realtors":/title|escrow|closing|settlement|attorney/i.test(cat)?"titles":/lend|wholesale|bank|investor/i.test(cat)?"lenders":/process/i.test(cat)?"processors":/coordinat|\btc\b/i.test(cat)?"tcs":"";
   let impData=null;
   const impGet=(r,k)=>impData.cols[k]>=0?String(r[impData.cols[k]]||"").trim():"";
   // Windows programs often save text as UTF-16 or Windows-1252 rather than UTF-8; work out which before reading it.
@@ -1153,7 +1154,7 @@ dialog form{padding:16px;display:grid;gap:12px}
         <div class="acts"><button class="tbtn primary" type="button" data-act="impSave"${n?"":" disabled"}>Import ${n} contacts</button><button class="tbtn" type="button" data-act="impPick">Choose a different file</button></div>`
         :`<div class="acts"><button class="tbtn" type="button" data-act="impPick">Choose a different file</button></div>`}`;}
     $("impBody").innerHTML=`<h2>Import contacts</h2>
-      <p class="muted small" style="margin:0">Realtors, transaction coordinators, title companies, lenders, closers and processors from your Calyx Point Cardex (or any spreadsheet saved as CSV). They show up as suggestions when you type in Edit and in Send to processor. They're saved only in this browser.</p>
+      <p class="muted small" style="margin:0">Realtors, transaction coordinators, title companies, lenders, closers and processors from your Calyx Point Cardex, a contacts file someone exported from Pipeline Desk, or any spreadsheet saved as CSV. They show up as suggestions when you type in Edit and in Send to processor. They're saved only in this browser.</p>
       ${counts.length?`<p class="small" style="margin:0">Imported now: ${counts.map(([k,n])=>`${n} ${KINDS.find(x=>x[0]===k)[1].toLowerCase()}${n===1?"":"s"}`).join(", ")}${imported.at?` <span class="muted">(from ${esc(imported.from)}, ${esc(fmt(imported.at.slice(0,10)))})</span>`:""}. A new import replaces these.</p>`:""}
       ${body}
       <div class="dlgbtns">${counts.length?`<button class="tbtn danger" type="button" data-act="impClear">Remove imported contacts</button>`:""}<button class="tbtn" type="button" data-act="impClose">Close</button></div>`;
@@ -1219,6 +1220,21 @@ dialog form{padding:16px;display:grid;gap:12px}
     (imported.closers||[]).forEach(x=>add(C,x.name,{company:x.company||""}));
     (imported.tcs||[]).forEach(x=>add(TC,x.name,{tcPhone:x.phone||"",tcEmail:x.email||"",realtor:x.company||""}));
     return {R,T,C,L,P,TC};
+  }
+  // Contacts only (no borrower names or loan details), as a CSV that Import contacts on another computer reads straight in.
+  function exportContacts(){
+    const b=contactBook(), rows=[["Category","Name","Company","Phone","Email","Website","Address"]];
+    b.R.forEach(r=>rows.push(["Realtor",r.name,r.company||"",r.realtorPhone,r.realtorEmail,"",""]));
+    b.TC.forEach(t=>rows.push(["Transaction coordinator",t.name,t.realtor||"",t.tcPhone,t.tcEmail,"",""]));
+    b.T.forEach(t=>rows.push(["Title company","",t.name,t.titlePhone,"","",t.titleAddr]));
+    b.C.forEach(x=>rows.push(["Closer",x.name,x.company||"","","","",""]));
+    b.L.forEach(l=>rows.push(["Lender","",l.name,"","",l.lenderUrl||"",""]));
+    b.P.forEach(x=>rows.push(["Processor",x.name,"","",x.procEmail,"",""]));
+    if(rows.length<2){say("No contacts to export yet. Add clients with a realtor or title company, or import contacts first.");return;}
+    const csv="\uFEFF"+rows.map(r=>r.map(v=>`"${String(v||"").replace(/"/g,'""')}"`).join(",")).join("\r\n");
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=`pipeline-desk-contacts-${today()}.csv`;
+    document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
+    say(`Exported ${rows.length-1} contacts. Send the file to your coworker; they open Clients, click Import contacts and pick it.`);
   }
   let book=null;
   function fillLists(){
@@ -2231,6 +2247,7 @@ dialog form{padding:16px;display:grid;gap:12px}
       case "clearConds":if(confirm("Remove all conditions for this client?")){c.conds=[];touch(c);save();renderClient(c);}break;
       case "print":printSheet(c);break;
       case "report":printReport();break;
+      case "exportContacts":exportContacts();break;
       case "importContacts":impData=null;impRender();$("impDlg").showModal();break;
       case "impPick":$("impFile").click();break;
       case "impSave":impSave();break;
