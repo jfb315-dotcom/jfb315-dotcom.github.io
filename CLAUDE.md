@@ -19,7 +19,7 @@ what changed, where to click, what he will see. No code, file names or git terms
 | `index.html` | Market dashboard. Reads `data/market.json`. Charts, alert level, quick links, "My tools" tiles, color scheme picker. |
 | `checklist.html` | Document request email builder (borrower type, loan type, checked items, tips, upload button). |
 | `clients.html` | Client tracker, the biggest and most-changed file. Client list, client page, milestones, conditions, notes, emails, CD (TRID) dates, print sheet, backup. |
-| `site.css` | The design system: color tokens for every scheme, the text and spacing scales, base styles, the top bar's styles, phone tap sizes. Loaded as `site.css?v=4`. |
+| `site.css` | The design system: color tokens for every scheme, the text and spacing scales, base styles, the top bar's styles, phone tap sizes. Loaded as `site.css?v=5`. |
 | `brand.js` | Fills the empty `#brandbar` at the top of every page with the logo and the Dashboard / Clients / Document request buttons. Loaded as `brand.js?v=8`. |
 | `data/market.json` | Written only by the workflow. Never edit by hand. |
 | `scripts/fetch_fred.py` | Pulls FRED series and release dates (standard library only). Holds the Fed meeting date list. |
@@ -141,8 +141,8 @@ John pastes emails into classic Outlook, which strips most CSS. Email markup mus
   token goes in every scheme block and must pass 4.5:1 contrast on `--paper` and `--panel`.
 - Text sizes: only `var(--t-xs)` .75, `--t-sm` .875, `--t-md` 1, `--t-lg` 1.125, `--t-xl` 1.5,
   `--t-2xl` 2rem (plus the `clamp()` page titles). Weights: 400, 600, 700, 800 only.
-- Shape: square corners everywhere; 1px `--rule` borders; a 5px left border marks status
-  (green done, brass attention, red late). Round only pills (999px) and dots (50%).
+- Shape (John chose rounded, Dec 2026): buttons, fields, tabs and tags are pills (999px); cards and boxes use
+  `var(--round)` (16px), set in `site.css`. 1px `--rule` borders; a 5px side stripe still marks status on client boxes.
 - Spacing: only 4, 8, 12, 16, 24, 32, 48px (0, 1, 2 for hairlines). Panels pad 16px. Page
   gutter 16px. Content width 980px, `var(--wide)` (1560px) at 1200px and up, on every page.
 - Check boxes and radios take `accent-color` from `site.css` (ink); do not set it per element.
@@ -172,8 +172,7 @@ John pastes emails into classic Outlook, which strips most CSS. Email markup mus
 9. **Saying "it's live" after the merge** instead of after the publish run succeeds, or
    forgetting to tell John to press Ctrl+F5.
 10. **Editing `data/market.json`** or running the fetch script locally. The workflow owns it.
-11. **Hard-coding colors** or adding rounded cards and shadows that don't match the square,
-    ruled look.
+11. **Hard-coding colors**, shadows, or a corner radius other than `--round` / 999px. Print sheets stay square.
 12. **"Fixing" the TRID math by skipping Saturdays** or ignoring holidays. Saturdays count.
 13. **Re-rendering on every keystroke** in a text box (focus is lost). Save on `input`, render
     on `change`, as `#closingNotes` does.
