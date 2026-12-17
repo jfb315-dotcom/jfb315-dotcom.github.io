@@ -255,7 +255,9 @@ button,select,input{font:inherit;color:inherit}
         tip:"Send every stub from the last 30 days, not just the latest one. They must show your name, employer and year-to-date totals."},
       {id:"ytd",years:1,name:"Pay stubs with a year-to-date earnings breakdown",why:"Shows base pay, overtime, bonus and commission separately so they can be averaged for qualifying income.",
         show:s=>s.who==="w2",tag:"Overtime or bonus",tip:"For a past year, send the last pay stub dated in December. It must show year-to-date totals for each type of pay."},
-      {id:"w2s",usual:1,name:"W-2s for the last 2 years",why:"Confirms a 2-year history of earnings.",show:s=>s.who==="w2"},
+      {id:"w2s",usual:1,name:"W-2 forms from your employer for the last 2 years (not your full tax returns)",why:"Just the W-2 forms your employer gives you. They confirm a 2-year history of earnings.",show:s=>s.who==="w2"&&s.loan!=="jumbo"},
+      // Jumbo loans also ask for full tax returns (below), so this version doesn't say "not your tax returns".
+      {id:"w2sj",usual:1,name:"W-2 forms from your employer for the last 2 years",why:"Confirms a 2-year history of earnings.",show:s=>s.who==="w2"&&s.loan==="jumbo"},
       {id:"w2tax",name:"Federal tax returns for the last 2 years (all pages)",why:"Needed when part of your pay is bonus, overtime or commission, or when you have other income.",
         show:s=>s.who==="w2",tag:"Often needed",tip:"Send the full return with every schedule, not just the first two pages."},
       {id:"hr",name:"HR or payroll contact",why:"We confirm your job directly with your employer, usually again just before closing.",show:s=>s.who==="w2"},
