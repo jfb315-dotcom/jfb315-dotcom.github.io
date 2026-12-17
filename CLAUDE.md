@@ -73,7 +73,7 @@ If a new top-level file must be served, add it to the `cp` line in the workflow'
 
 Storage keys in use (keep the names; old data must keep loading):
 `clients-v1` (a plain array, or `{locked:1,salt,iv,ct}` AES-GCM when John sets a passcode; see `PL`), `contacts-v1`, `clients-pending`, `clients-remember`,
-`clients-backup`, `req-me`, `req-ulink`, `req-style`, `ms-list`, `theme`, `alertBps`, `builtinAdded`, `sectionOrder` (localStorage);
+`clients-backup`, `req-me`, `req-ulink`, `req-style`, `ms-list`, `theme`, `alertBps`, `builtinAdded`, `sectionOrder`, `toolOrder` (localStorage);
 `clients-key`, `req-sel`, `req-tips`, `req-why`, `req-yrs`, `req-client` (sessionStorage). Wrap every read and write in `try/catch`.
 
 ## Coding rules
