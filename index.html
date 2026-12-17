@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400..800&family=Poppins:wght@600;700;800&family=Source+Sans+3:wght@400..800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="site.css?v=4">
+<link rel="stylesheet" href="site.css?v=5">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:calc(env(safe-area-inset-top,0px) + var(--headh,0px) + 8px)}
@@ -36,11 +36,11 @@ button,input{font:inherit;color:inherit}
 .links h2{margin-bottom:12px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr));gap:12px}
 .tile{display:block;text-decoration:none;color:var(--ink);background:var(--panel);border:1px solid var(--rule);
-  border-left:5px solid var(--ink);padding:12px 16px}
-.tile:hover{border-left-color:var(--brass)}
+  padding:12px 16px}
+.tile:hover{border-color:var(--brass)}
 .tile b{display:block;font-size:var(--t-md)}
 .tile span{font-size:var(--t-sm);color:var(--muted)}
-.tile.add{border-style:dashed;border-left:5px dashed var(--rule);color:var(--muted)}
+.tile.add{border-style:dashed;color:var(--muted)}
 .toolwrap{position:relative}
 .toolwrap .tile{height:100%}
 button.tile{width:100%;text-align:left;cursor:pointer;font:inherit}
@@ -48,10 +48,10 @@ button.tile{width:100%;text-align:left;cursor:pointer;font:inherit}
 .toolwrap .x:hover{color:var(--bad)}
 
 /* Alert */
-.alert{margin-top:16px;padding:16px 16px;border-left:6px solid var(--goodtxt);background:var(--goodbg);
+.alert{margin-top:16px;padding:16px 16px;border:1px solid var(--goodtxt);background:var(--goodbg);
   display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;justify-content:space-between}
-.alert.bad{border-left-color:var(--bad);background:var(--badbg)}
-.alert.calm{border-left-color:var(--rule);background:var(--panel);border:1px solid var(--rule);border-left-width:6px}
+.alert.bad{border-color:var(--bad);background:var(--badbg)}
+.alert.calm{border-color:var(--rule);background:var(--panel)}
 .alert p{margin:0;max-width:62ch}
 .alert b{display:block;font-size:var(--t-md)}
 .alert label{font-size:var(--t-sm);color:var(--muted);display:flex;align-items:center;gap:8px}
