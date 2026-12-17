@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow"><!-- keep this private work site out of Google and other search engines -->
 <title>Pipeline Desk · Document request</title>
 <meta name="application-name" content="Pipeline Desk">
 <meta name="apple-mobile-web-app-title" content="Pipeline Desk">
@@ -567,11 +568,22 @@ button,select,input{font:inherit;color:inherit}
     if(last!==clientId){sel={};tipOn={};whyX={};saveSel();saveTips();saveWhy();}
   }
   // Log the copied request on the client's notes (client data stays in this browser).
-  function logToClient(n){
+  // When the Clients page is locked with a passcode, the list is scrambled: update it with this tab's key, or leave the note waiting.
+  const b64=u=>{u=new Uint8Array(u);let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s);};
+  const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  async function logToClient(n){
     if(!clientId)return;
-    try{const all=JSON.parse(localStorage.getItem("clients-v1")||"[]");const c=all.find(x=>x.id===clientId);if(!c)return;
-      c.notes=c.notes||[];c.notes.push({t:new Date().toISOString(),kind:"email",text:`Document request (${n} document${n===1?"":"s"})`,auto:true});
-      c.updated=new Date().toISOString();localStorage.setItem("clients-v1",JSON.stringify(all));}catch(e){}
+    const note={t:new Date().toISOString(),kind:"email",text:`Document request (${n} document${n===1?"":"s"})`,auto:true};
+    try{const v=JSON.parse(localStorage.getItem("clients-v1")||"[]");
+      if(Array.isArray(v)){const c=v.find(x=>x.id===clientId);if(!c)return;
+        c.notes=c.notes||[];c.notes.push(note);c.updated=note.t;localStorage.setItem("clients-v1",JSON.stringify(v));return;}
+      if(!v||!v.locked)return;
+      const r=sessionStorage.getItem("clients-key"), key=r&&await crypto.subtle.importKey("raw",unb64(r),"AES-GCM",true,["encrypt","decrypt"]);
+      if(!key){const p=JSON.parse(localStorage.getItem("clients-pending")||"[]");p.push({id:clientId,note});localStorage.setItem("clients-pending",JSON.stringify(p));return;}
+      const all=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(v.iv)},key,unb64(v.ct))));
+      const c=all.find(x=>x.id===clientId);if(!c)return;c.notes=c.notes||[];c.notes.push(note);c.updated=note.t;
+      const iv=crypto.getRandomValues(new Uint8Array(12)), ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(all)));
+      localStorage.setItem("clients-v1",JSON.stringify({locked:1,v:1,salt:v.salt,iv:b64(iv),ct:b64(ct)}));}catch(e){}
   }
   showSaved();
   renderList();
