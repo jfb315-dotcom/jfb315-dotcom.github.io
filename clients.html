@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow"><!-- keep this private work site out of Google and other search engines -->
 <title>Pipeline Desk · Clients</title>
 <meta name="application-name" content="Pipeline Desk">
 <meta name="apple-mobile-web-app-title" content="Pipeline Desk">
@@ -491,6 +492,11 @@ details.phms[open]>summary{border-bottom:0}
 dialog{border:1px solid var(--rule);background:var(--panel);color:var(--ink);padding:0;width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 40px)}
 dialog::backdrop{background:rgba(0,0,0,.4)}
 .impin{padding:16px;display:grid;gap:12px}
+.lockpanel{max-width:480px;margin:32px auto;display:grid;gap:12px}
+.lockpanel h1{margin:0;font-size:var(--t-xl)}
+.lockpanel p{margin:0}
+.lockform{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+.lockform .field{flex:1 1 200px}
 .impin ol{margin:0;padding-left:20px;display:grid;gap:4px}
 .impin table{width:100%;border-collapse:collapse;font-size:var(--t-sm)}
 .impin th,.impin td{text-align:left;padding:4px 8px;border-top:1px solid var(--rule)}
@@ -613,6 +619,7 @@ dialog form{padding:16px;display:grid;gap:12px}
 <input type="file" id="restoreFile" accept="application/json,.json" hidden>
 <input type="file" id="impFile" accept=".csv,.txt,.asc,.tsv,text/plain,text/csv" hidden>
 <dialog id="impDlg"><div class="impin" id="impBody"></div></dialog>
+<dialog id="lockDlg"><div class="impin" id="lockBody"></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -749,15 +756,41 @@ dialog form{padding:16px;display:grid;gap:12px}
   let condWho="b";
   let condOpen={}, clearedOpen={}, addOpen={}, condEdit=null, noteEdit=null;
 
+  // ---------- Passcode lock: client data is scrambled (AES) in this browser with a key made from your passcode ----------
+  // The passcode is never stored; the key lasts until this tab is closed (sessionStorage), then the passcode is asked again.
+  const PL={
+    b64:u=>{u=new Uint8Array(u);let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s);},
+    unb64:s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),
+    async derive(pass,salt){const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pass),"PBKDF2",false,["deriveKey"]);
+      return crypto.subtle.deriveKey({name:"PBKDF2",salt:PL.unb64(salt),iterations:250000,hash:"SHA-256"},base,{name:"AES-GCM",length:256},true,["encrypt","decrypt"]);},
+    async enc(obj,key,salt){const iv=crypto.getRandomValues(new Uint8Array(12));
+      const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(obj)));
+      return JSON.stringify({locked:1,v:1,salt,iv:PL.b64(iv),ct:PL.b64(ct)});},
+    async dec(blob,key){const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:PL.unb64(blob.iv)},key,PL.unb64(blob.ct));return JSON.parse(new TextDecoder().decode(pt));},
+    async keep(key){try{sessionStorage.setItem("clients-key",PL.b64(await crypto.subtle.exportKey("raw",key)));}catch(e){}},
+    async kept(){try{const r=sessionStorage.getItem("clients-key");return r?await crypto.subtle.importKey("raw",PL.unb64(r),"AES-GCM",true,["encrypt","decrypt"]):null;}catch(e){return null;}},
+    forget(){try{sessionStorage.removeItem("clients-key");}catch(e){}}
+  };
+
   // ---------- Storage (this browser only) ----------
   const KEY="clients-v1";
-  let clients=[];
-  try{clients=JSON.parse(localStorage.getItem(KEY)||"[]")||[];}catch(e){clients=[];}
+  let clients=[], lockBlob=null, lockKey=null, lockSalt="", saveSeq=Promise.resolve();
+  try{const v=JSON.parse(localStorage.getItem(KEY)||"[]");if(v&&v.locked)lockBlob=v;else clients=Array.isArray(v)?v:[];}catch(e){clients=[];}
+  const isLocked=()=>!!lockBlob&&!lockKey;
   let storageOK=true;
   function save(){
+    if(isLocked())return; // nothing to save until the passcode is entered
+    if(lockKey){const snap=JSON.parse(JSON.stringify(clients)), k=lockKey, salt=lockSalt;
+      saveSeq=saveSeq.then(()=>PL.enc(snap,k,salt)).then(b=>{localStorage.setItem(KEY,b);lockBlob=JSON.parse(b);storageOK=true;})
+        .catch(()=>{storageOK=false;say("This browser isn't letting the page save. It may be in private mode.");});return;}
     try{localStorage.setItem(KEY,JSON.stringify(clients));storageOK=true;}
     catch(e){storageOK=false;say("This browser isn't letting the page save. It may be in private mode.");}
   }
+  // Notes logged by the Document request page while the tracker was locked wait here until it's unlocked.
+  function mergePending(){let p=[];try{p=JSON.parse(localStorage.getItem("clients-pending")||"[]");}catch(e){}
+    if(!p.length)return;p.forEach(x=>{const c=clients.find(y=>y.id===x.id);if(c){c.notes=c.notes||[];c.notes.push(x.note);c.updated=x.note.t;}});
+    try{localStorage.removeItem("clients-pending");}catch(e){}save();}
+  async function unlockWith(key){clients=await PL.dec(lockBlob,key);lockKey=key;lockSalt=lockBlob.salt;await PL.keep(key);mergePending();}
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
   const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
   const fmt=iso=>{if(!iso)return"";const [y,m,d]=iso.split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{month:"short",day:"numeric"});};
@@ -845,7 +878,51 @@ dialog form{padding:16px;display:grid;gap:12px}
   let tab="active", q="";
   window.addEventListener("hashchange",render);
   function go(id){location.hash=id?"client="+id:"";}
+  function lockScreen(){
+    $("app").innerHTML=`<div class="panel lockpanel"><h1>Clients are locked</h1>
+      <p class="muted">Enter your passcode to open your pipeline on this computer.</p>
+      <form id="unlockForm" class="lockform"><label class="field">Passcode<input id="unlockPass" type="password" autocomplete="current-password" required></label>
+        <button class="tbtn primary" type="submit">Unlock</button></form>
+      <p class="small" id="unlockMsg" role="status"></p>
+      <details class="small"><summary>Forgot your passcode?</summary>
+        <p>The passcode can't be recovered or reset, because your client information is scrambled with it. You can erase the locked information on this computer and then use <b>Restore backup</b> with your latest backup file.</p>
+        <button class="tbtn danger" type="button" data-act="lockErase">Erase locked clients on this computer</button></details></div>`;
+    const f=$("unlockForm"), inp=$("unlockPass");setTimeout(()=>inp.focus(),30);
+    f.addEventListener("submit",async e=>{e.preventDefault();$("unlockMsg").textContent="Checking…";
+      try{const key=await PL.derive(inp.value,lockBlob.salt);await unlockWith(key);say("Unlocked.");render();}
+      catch(x){$("unlockMsg").innerHTML=`<b style="color:var(--bad)">That passcode didn't work. Try again.</b>`;inp.select();}});
+  }
+  function lockSetup(){
+    const on=!!lockKey, body=$("lockBody");
+    body.innerHTML=`<h2>${on?"Passcode settings":"Set a passcode"}</h2>
+      <p class="muted small" style="margin:0">${on?"Your clients are locked with a passcode on this computer. Closing the tab locks them again.":"Your client information gets scrambled in this browser, and the Clients page asks for the passcode each time you open it in a new tab. Use the same password as your pre-approval letter if you like."}</p>
+      <p class="small" style="margin:0"><b>Important:</b> the passcode can't be recovered. Keep a current <b>Download backup</b> file; it's the only way back in if you forget it.</p>
+      <form id="lockForm" class="fgrid">
+        ${on?`<label class="field">Current passcode<input name="cur" type="password" autocomplete="current-password" required></label>`:""}
+        <label class="field">${on?"New passcode":"Passcode"}<input name="p1" type="password" autocomplete="new-password" minlength="4" ${on?"":"required"}></label>
+        <label class="field">Type it again<input name="p2" type="password" autocomplete="new-password" ${on?"":"required"}></label>
+      </form>
+      <p class="small" id="lockMsg" role="status" style="margin:0"></p>
+      <div class="dlgbtns">${on?`<button class="tbtn danger" type="button" data-act="lockOff">Turn passcode off</button>`:""}
+        <button class="tbtn" type="button" data-act="lockClose">Cancel</button>
+        <button class="tbtn primary" type="button" data-act="lockSave">${on?"Change passcode":"Lock with this passcode"}</button></div>`;
+    $("lockDlg").showModal();
+  }
+  async function lockSave(off){
+    const f=$("lockForm"), v=n=>f.elements[n]?f.elements[n].value:"", msg=t=>{$("lockMsg").innerHTML=`<b style="color:var(--bad)">${t}</b>`;};
+    if(lockKey){try{await PL.dec(lockBlob,await PL.derive(v("cur"),lockSalt));}catch(e){msg("The current passcode isn't right.");return;}}
+    if(off){lockKey=null;lockBlob=null;lockSalt="";PL.forget();try{localStorage.setItem(KEY,JSON.stringify(clients));}catch(e){}
+      $("lockDlg").close();render();say("Passcode turned off. Your clients are no longer scrambled.");return;}
+    if(v("p1").length<4){msg("Use at least 4 characters.");return;}
+    if(v("p1")!==v("p2")){msg("The two passcodes don't match.");return;}
+    $("lockMsg").textContent="Locking…";
+    const salt=PL.b64(crypto.getRandomValues(new Uint8Array(16))), key=await PL.derive(v("p1"),salt), was=!!lockKey;
+    lockKey=key;lockSalt=salt;await PL.keep(key);
+    localStorage.setItem(KEY,await PL.enc(clients,key,salt));lockBlob=JSON.parse(localStorage.getItem(KEY));
+    $("lockDlg").close();render();say(was?"Passcode changed.":"Locked. You'll be asked for the passcode each time you open Clients in a new tab.");
+  }
   function render(){
+    if(isLocked()){lockScreen();return;}
     const m=location.hash.match(/client=([\w]+)/);
     const c=m&&clients.find(x=>x.id===m[1]);
     if(c)renderClient(c);else renderList();
@@ -966,6 +1043,7 @@ dialog form{padding:16px;display:grid;gap:12px}
           <button class="tbtn" data-act="importContacts">Import contacts</button>
           <button class="tbtn" data-act="exportContacts">Export contacts</button>
           <button class="tbtn" data-act="report"${clients.some(c=>c.status!=="inactive")?"":" disabled"}>Print daily report</button>
+          ${lockKey?`<button class="tbtn" data-act="lockNow">🔒 Lock</button>`:""}<button class="tbtn" data-act="lockSetup">${lockKey?"Passcode settings":"Set a passcode"}</button>
         </div>
       </div>
       ${backupNote()}
@@ -2248,6 +2326,13 @@ dialog form{padding:16px;display:grid;gap:12px}
       case "print":printSheet(c);break;
       case "report":printReport();break;
       case "exportContacts":exportContacts();break;
+      case "lockSetup":lockSetup();break;
+      case "lockClose":$("lockDlg").close();break;
+      case "lockSave":lockSave(false);break;
+      case "lockOff":if(confirm("Turn the passcode off? Your client information will be stored unscrambled in this browser again."))lockSave(true);break;
+      case "lockNow":lockKey=null;clients=[];PL.forget();go("");render();say("Locked.");break;
+      case "lockErase":if(prompt('This erases all locked client information on this computer. Type ERASE to confirm.')==="ERASE"){
+        try{localStorage.removeItem(KEY);}catch(e){}lockBlob=null;lockKey=null;clients=[];PL.forget();render();say("Erased. Use Restore backup to bring your clients back.");}break;
       case "importContacts":impData=null;impRender();$("impDlg").showModal();break;
       case "impPick":$("impFile").click();break;
       case "impSave":impSave();break;
@@ -2299,7 +2384,7 @@ dialog form{padding:16px;display:grid;gap:12px}
   });
 
   document.addEventListener("toggle",ev=>{const d=ev.target;if(!d.matches)return;if(d.matches("details[data-alog]"))logOpen[d.dataset.alog]=d.open;if(d.matches("details[data-msopen]"))msOpen[d.dataset.msopen]=d.open;if(d.matches("details[data-clopen]"))clearedOpen[d.dataset.clopen]=d.open;if(d.matches("details[data-addc]"))addOpen[d.dataset.addc]=d.open;},true);
-  render();
+  if(lockBlob)PL.kept().then(async k=>{if(k){try{await unlockWith(k);}catch(e){PL.forget();}}render();});else render();
 })();
 </script>
 </body>
