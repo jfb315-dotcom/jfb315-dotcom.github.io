@@ -47,6 +47,15 @@ button,input{font:inherit;color:inherit}
 button.tile{width:100%;text-align:left;cursor:pointer;font:inherit}
 .toolwrap .x{position:absolute;top:4px;right:4px;background:transparent;border:0;color:var(--muted);cursor:pointer;font-size:var(--t-md);line-height:1;padding:4px 8px}
 .toolwrap .x:hover{color:var(--bad)}
+.toolwrap[draggable="true"]{cursor:grab}
+.toolwrap.tdrag{opacity:.5}
+.toolwrap.dropbefore .tile{box-shadow:inset 4px 0 0 var(--brass)}
+.toolwrap.dropafter .tile{box-shadow:inset -4px 0 0 var(--brass)}
+.toolwrap .tmv{display:none;position:absolute;left:8px;bottom:8px;gap:4px}
+.arranging .toolwrap .tmv{display:flex}
+.toolwrap .tmv button{min-width:32px;min-height:32px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:999px;cursor:pointer}
+.toolwrap .tmv button:disabled{opacity:.35;cursor:default}
+.arranging .toolwrap .tile{padding-bottom:48px}
 
 /* Alert */
 .alert{margin-top:16px;padding:16px 16px;border:1px solid var(--goodtxt);background:var(--goodbg);
@@ -701,18 +710,46 @@ body.dragging{user-select:none;-webkit-user-select:none;overflow-anchor:none}
     if(replaceIndex!==undefined)tools[replaceIndex]=t;else tools.push(t);
     store("tools",tools);renderTools();
   }
+  // Tiles can be dragged into any order (or moved with the arrows while arranging); the order is kept in this browser.
+  let toolOrder=load("toolOrder",[]);
+  function toolItems(){
+    // Built-in tiles are pages of this site, so they can't be removed.
+    const items=[{key:"b:clients",html:`<a class="tile" href="clients.html" draggable="false"><b>Clients</b><span>Track loans, notes and milestones</span></a>`},
+      {key:"b:docs",html:`<a class="tile" href="checklist.html" draggable="false"><b>Document request</b><span>Build a borrower documents email</span></a>`},
+      {key:"b:gift",html:`<a class="tile" href="clients.html#gift" draggable="false"><b>Gift letter</b><span>For a file that's not in your list</span></a>`},
+      ...tools.map((t,i)=>({key:"t:"+t.name,html:t.sample
+        ?`<button class="tile" data-sample="${i}" title="Add your link for this tool"><b>${esc(t.name)}</b><span>${esc(t.desc)}</span></button>`
+        :`<a class="tile" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" draggable="false"><b>${esc(t.name)}</b><span>${esc(t.desc||host(t.url))}</span></a>
+          <button class="x" data-i="${i}" aria-label="Remove ${esc(t.name)}">×</button>`}))];
+    const at=k=>{const i=toolOrder.indexOf(k);return i<0?1e3+items.findIndex(x=>x.key===k):i;}; // new tiles go to the end
+    return items.sort((a,b)=>at(a.key)-at(b.key));
+  }
+  function moveTool(key,toKey,after){
+    const keys=toolItems().map(x=>x.key).filter(k=>k!==key);let i=keys.indexOf(toKey);if(i<0)i=keys.length;else if(after)i++;
+    keys.splice(i,0,key);toolOrder=keys;store("toolOrder",toolOrder);renderTools();
+  }
   function renderTools(){
-    const el=document.getElementById("tiles");
-    // Built-in tile for the document request page (part of this site, so it can't be removed)
-    el.innerHTML=`<a class="tile" href="clients.html"><b>Clients</b><span>Track loans, notes and milestones</span></a><a class="tile" href="checklist.html"><b>Document request</b><span>Build a borrower documents email</span></a>`+tools.map((t,i)=>t.sample
-      ?`<button class="tile" data-sample="${i}" title="Add your link for this tool"><b>${esc(t.name)}</b><span>${esc(t.desc)}</span></button>`
-      :`<div class="toolwrap"><a class="tile" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(t.name)}</b><span>${esc(t.desc||host(t.url))}</span></a>
-        <button class="x" data-i="${i}" aria-label="Remove ${esc(t.name)}">×</button></div>`).join("")+
+    const el=document.getElementById("tiles"), items=toolItems();
+    el.innerHTML=items.map((x,i)=>`<div class="toolwrap" draggable="true" data-key="${esc(x.key)}">${x.html}
+        <span class="tmv"><button type="button" data-tmv="-1"${i?"":" disabled"} aria-label="Move left">◀</button><button type="button" data-tmv="1"${i<items.length-1?"":" disabled"} aria-label="Move right">▶</button></span></div>`).join("")+
       `<button class="tile add" id="addTool"><b>Add a tool</b><span>Paste a link to add it here</span></button>`;
+    el.querySelectorAll("[data-tmv]").forEach(b=>b.onclick=()=>{const w=b.closest(".toolwrap"), keys=items.map(x=>x.key), i=keys.indexOf(w.dataset.key), d=+b.dataset.tmv;
+      moveTool(w.dataset.key,keys[i+d],d>0);});
     el.querySelectorAll("[data-sample]").forEach(b=>b.onclick=()=>{const i=+b.dataset.sample;addTool(tools[i].name,tools[i].desc,i);});
     el.querySelectorAll(".x").forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(confirm(`Remove ${tools[i].name}?`)){tools.splice(i,1);store("tools",tools);renderTools();}});
     document.getElementById("addTool").onclick=()=>addTool();
   }
+  // Drag and drop a tile onto another to put it before or after it.
+  (()=>{const el=document.getElementById("tiles");let dragKey=null;
+    const clear=()=>el.querySelectorAll(".dropbefore,.dropafter").forEach(e=>e.classList.remove("dropbefore","dropafter"));
+    el.addEventListener("dragstart",e=>{const w=e.target.closest&&e.target.closest(".toolwrap[data-key]");if(!w)return;dragKey=w.dataset.key;w.classList.add("tdrag");
+      e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain",dragKey);}catch(x){}});
+    el.addEventListener("dragend",()=>{dragKey=null;clear();el.querySelectorAll(".tdrag").forEach(w=>w.classList.remove("tdrag"));});
+    el.addEventListener("dragover",e=>{if(!dragKey)return;const w=e.target.closest(".toolwrap[data-key]");if(!w||w.dataset.key===dragKey)return;e.preventDefault();clear();
+      const r=w.getBoundingClientRect();w.classList.add(e.clientX<r.left+r.width/2?"dropbefore":"dropafter");});
+    el.addEventListener("drop",e=>{if(!dragKey)return;const w=e.target.closest(".toolwrap[data-key]");if(!w)return;e.preventDefault();
+      const r=w.getBoundingClientRect(), k=dragKey;dragKey=null;if(w.dataset.key!==k)moveTool(k,w.dataset.key,e.clientX>=r.left+r.width/2);});
+  })();
   renderTools();
 
   // Quick links side panel

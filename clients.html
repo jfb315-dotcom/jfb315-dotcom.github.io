@@ -1992,6 +1992,8 @@ dialog form{padding:16px;display:grid;gap:12px}
   // ---------- Gift letter: the lender's wording, word for word; blanks print as lines for the donor ----------
   const GIFT_F=["amount","donor","rel","street","city","state","zip","phone","email","bank","acct","acctOther","wire","wireTitle"];
   let giftAcctNo={}; // the account number is only kept while the window is open, never saved
+  // The dashboard's Gift letter tile opens clients.html#gift: a blank letter for a file that isn't in the list. Nothing is saved.
+  let giftC=null, giftSA=false;
   function giftHTML(c,g,acctNo){
     const E=v=>esc(v||""), ln=(v,w)=>`<span class="glln"${w?` style="min-width:${w}"`:""}>${v?E(v):"&nbsp;"}</span>`, bx=on=>on?"☒":"☐";
     const names=[fullName(c),coName(c)].filter(Boolean).join(" and ");
@@ -2019,16 +2021,20 @@ dialog form{padding:16px;display:grid;gap:12px}
       <div class="glsig"><div>* Borrower Signature (Recipient)</div><div>Date</div></div>
       <p class="glfine">* Please Note: Upon the signature(s) of this gift letter, I/We hereby certify that any funds given to the homebuyer were not made available to the donor from any person or entity with an interest in the sale of the property including the seller, real estate agent, broker, builder, or loan officer, or any other entity associated with this transaction.</p></div>`;
   }
-  function giftRead(){const f=$("giftForm"), g={};GIFT_F.forEach(k=>{const e=f.elements[k];if(!e)return;g[k]=e.type==="checkbox"?(e.checked?"yes":""):e.value.trim();});return g;}
+  function giftRead(){const f=$("giftForm"), g={};
+    if(giftSA){giftC.first=f.elements.saNames.value.trim();giftC.address=f.elements.saAddr.value.trim();}GIFT_F.forEach(k=>{const e=f.elements[k];if(!e)return;g[k]=e.type==="checkbox"?(e.checked?"yes":""):e.value.trim();});return g;}
   function giftPreview(c){const f=$("giftForm");if(!f)return;const g=giftRead();
     f.elements.acctOther.disabled=g.acct!=="other";f.elements.wireTitle.disabled=g.wire!=="yes";
     const box=$("giftPrev");box.innerHTML=giftHTML(c,g,f.elements.acctNo.value.trim());
     const page=box.firstElementChild, z=Math.min(1,(box.clientWidth-2)/page.offsetWidth);page.style.transform=`scale(${z})`;box.style.height=(page.offsetHeight*z+2)+"px";}
   function giftOpen(c){
-    const g=Object.assign({wireTitle:c.title||""},c.gift||{}), v=k=>esc(g[k]||""), body=$("giftBody");
+    giftSA=!c;if(giftSA){c={id:"sa",first:"",last:"",address:"",title:""};delete giftAcctNo.sa;}giftC=c;
+    const g=Object.assign({wireTitle:c.title||""},giftSA?{}:c.gift||{}), v=k=>esc(g[k]||""), body=$("giftBody");
     body.innerHTML=`<h2>Gift letter</h2>
-      <p class="muted small" style="margin:0">${esc([fullName(c),coName(c)].filter(Boolean).join(" and "))}${c.address?" · "+esc(c.address):" · add the property address with Edit"}. Anything left blank prints as a line for the donor to fill in.</p>
+      <p class="muted small" style="margin:0">${giftSA?"For a file that isn't in your client list. Nothing here is saved; it's cleared when you close this window":esc([fullName(c),coName(c)].filter(Boolean).join(" and "))+(c.address?" · "+esc(c.address):" · add the property address with Edit")}. Anything left blank prints as a line for the donor to fill in.</p>
       <div class="giftwrap"><form id="giftForm" class="giftform" autocomplete="off">
+        ${giftSA?`<label class="field full">Borrower name(s)<input name="saNames" placeholder="First and last name; add “and” for a second borrower"></label>
+        <label class="field full">Property address<input name="saAddr" placeholder="Street, city, state and zip"></label>`:""}
         <label class="field full">Gift amount<input name="amount" data-money inputmode="decimal" value="${v("amount")}" placeholder="$15,000"></label>
         <label class="field">Donor's name<input name="donor" value="${v("donor")}"></label>
         <label class="field">Relationship to borrower<input name="rel" value="${v("rel")}" placeholder="Parent"></label>
@@ -2052,15 +2058,16 @@ dialog form{padding:16px;display:grid;gap:12px}
     $("giftDlg").showModal();giftPreview(c);
   }
   // Saved as you go (except the account number), so it's there next time you open it.
-  function giftSave(c){const g=giftRead();if(g.amount)g.amount=fmtMoney(g.amount);if(g.phone)g.phone=fmtPhone(g.phone);c.gift=g;touch(c);save();}
+  function giftSave(c){if(giftSA){giftRead();return;}const g=giftRead();if(g.amount)g.amount=fmtMoney(g.amount);if(g.phone)g.phone=fmtPhone(g.phone);c.gift=g;touch(c);save();}
   function giftPrint(c){
-    giftSave(c);const g=c.gift, f=$("giftForm");
+    giftSave(c);const g=giftSA?giftRead():c.gift, f=$("giftForm");
     const rp=$("rptPage");if(rp)rp.remove();const old=$("sheetPage");if(old)old.remove();
     const ps=$("printSheet");ps.style.zoom="";ps.innerHTML=giftHTML(c,g,f.elements.acctNo.value.trim());
     ps.classList.add("measure");ps.style.width="8.5in";const gl=ps.firstElementChild;gl.style.minHeight="0";const hh=gl.offsetHeight, max=11*96-4;
     ps.classList.remove("measure");ps.style.width="";gl.style.minHeight="";if(hh>max)gl.style.zoom=String(Math.floor(max/hh*100)/100); // always one Letter page
     const pg=document.createElement("style");pg.id="sheetPage";pg.textContent="@page{size:letter;margin:0}";document.head.appendChild(pg);
     const done=()=>{pg.remove();window.removeEventListener("afterprint",done);};window.addEventListener("afterprint",done);
+    if(giftSA){$("giftDlg").close();window.print();return;}
     c.notes=c.notes||[];c.notes.push({t:stamp(),auto:true,text:`Gift letter printed${g.amount?" ("+g.amount+(g.donor?" from "+g.donor:"")+")":""}`});touch(c);save();
     $("giftDlg").close();renderClient(c);window.print();
   }
@@ -2436,8 +2443,8 @@ dialog form{padding:16px;display:grid;gap:12px}
       case "clearConds":if(confirm("Remove all conditions for this client?")){c.conds=[];touch(c);save();renderClient(c);}break;
       case "print":printSheet(c);break;
       case "giftLetter":giftOpen(c);break;
-      case "giftClose":giftSave(c);$("giftDlg").close();break;
-      case "giftPrint":giftPrint(c);break;
+      case "giftClose":giftSave(giftC);$("giftDlg").close();break;
+      case "giftPrint":giftPrint(giftC);break;
       case "report":printReport();break;
       case "exportContacts":exportContacts();break;
       case "lockSetup":lockSetup();break;
@@ -2498,7 +2505,10 @@ dialog form{padding:16px;display:grid;gap:12px}
   });
 
   document.addEventListener("toggle",ev=>{const d=ev.target;if(!d.matches)return;if(d.matches("details[data-alog]"))logOpen[d.dataset.alog]=d.open;if(d.matches("details[data-msopen]"))msOpen[d.dataset.msopen]=d.open;if(d.matches("details[data-clopen]"))clearedOpen[d.dataset.clopen]=d.open;if(d.matches("details[data-addc]"))addOpen[d.dataset.addc]=d.open;},true);
-  if(lockBlob)PL.kept().then(async k=>{if(k){try{await unlockWith(k);}catch(e){PL.forget();}}render();});else render();
+  const giftFromHash=()=>{if(location.hash==="#gift"&&!$("giftDlg").open)giftOpen(null);};
+  window.addEventListener("hashchange",giftFromHash);
+  $("giftDlg").addEventListener("close",()=>{if(giftSA&&location.hash==="#gift")history.replaceState(null,"",location.pathname);});
+  if(lockBlob)PL.kept().then(async k=>{if(k){try{await unlockWith(k);}catch(e){PL.forget();}}render();giftFromHash();});else{render();giftFromHash();}
 })();
 </script>
 </body>
