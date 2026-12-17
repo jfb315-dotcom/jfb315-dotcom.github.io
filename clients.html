@@ -377,6 +377,27 @@ details.phms[open]>summary{border-bottom:0}
 
 /* Printable desk sheet: only the sheet prints */
 #printSheet{display:none}
+/* Gift letter: fill-in boxes beside a live preview of the printed page */
+dialog.giftdlg{width:min(1180px,calc(100vw - 32px))}
+.giftwrap{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:900px){.giftwrap{grid-template-columns:minmax(0,1fr)}}
+.giftform{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.giftform .full{grid-column:1/-1}
+.giftform .ck{display:flex;gap:8px;align-items:center;font-weight:600;cursor:pointer}
+.giftprev{border:1px solid var(--rule);background:#fff;overflow:auto;max-height:70vh}
+.giftprev .gl{transform-origin:top left}
+.gl{width:8.5in;min-height:11in;padding:.6in .8in;background:#fff;color:#000;font:11.5pt/1.4 Calibri,Carlito,Arial,sans-serif;box-sizing:border-box}
+.gl h1{font-size:16pt;text-align:center;margin:0 0 14px;font-weight:700;color:#000}
+.gl p{margin:0 0 8px}
+.gl .glin{margin-left:.35in}
+.gl .glln{display:inline-block;border-bottom:1px solid #000;min-width:1.4in;padding:0 4px;font-weight:700;vertical-align:bottom}
+.gl .glrow{display:flex;gap:18px;margin:0 0 7px;align-items:baseline}
+.gl .glrow>span{flex:none}
+.gl .glsig{display:flex;gap:.4in;margin-top:.36in;font-size:10pt}
+.gl .glsig div{border-top:1px solid #000;padding-top:3px}
+.gl .glsig div:first-child{flex:2}.gl .glsig div:last-child{flex:1}
+.gl .glfine{font-size:9pt;margin-top:.24in;line-height:1.3}
+
 #printSheet .rpt h2{margin-top:10px}
 #printSheet .r-cust{border-top:1.5px solid #000;padding:5px 0 0;margin-top:6px;break-inside:avoid}
 #printSheet .r-h{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
@@ -620,6 +641,7 @@ dialog form{padding:16px;display:grid;gap:12px}
 <input type="file" id="impFile" accept=".csv,.txt,.asc,.tsv,text/plain,text/csv" hidden>
 <dialog id="impDlg"><div class="impin" id="impBody"></div></dialog>
 <dialog id="lockDlg"><div class="impin" id="lockBody"></div></dialog>
+<dialog id="giftDlg" class="giftdlg"><div class="impin" id="giftBody"></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -1695,6 +1717,7 @@ dialog form{padding:16px;display:grid;gap:12px}
             <button data-status="lost" aria-pressed="${endOf(c)==="lost"}">Lost</button>
           </div>
           <button class="tbtn" data-act="print">Print sheet</button>
+          <button class="tbtn" data-act="giftLetter">Gift letter</button>
           <button class="tbtn danger" data-act="delete">Delete</button>
         </div>
       </div></div>
@@ -1964,6 +1987,82 @@ dialog form{padding:16px;display:grid;gap:12px}
 
   // ---------- Printable desk sheet ----------
   // File cover: one Letter page for the front of the paper file. Black and white, with room to write.
+
+  // ---------- Gift letter: the lender's wording, word for word; blanks print as lines for the donor ----------
+  const GIFT_F=["amount","donor","rel","street","city","state","zip","phone","email","bank","acct","acctOther","wire","wireTitle"];
+  let giftAcctNo={}; // the account number is only kept while the window is open, never saved
+  function giftHTML(c,g,acctNo){
+    const E=v=>esc(v||""), ln=(v,w)=>`<span class="glln"${w?` style="min-width:${w}"`:""}>${v?E(v):"&nbsp;"}</span>`, bx=on=>on?"☒":"☐";
+    const names=[fullName(c),coName(c)].filter(Boolean).join(" and ");
+    const addr=String(c.address||""), i=addr.indexOf(","), a1=i>0?addr.slice(0,i):addr, a2=i>0?addr.slice(i+1).trim():"";
+    const amt=g.amount?fmtMoney(g.amount).replace(/^\$/,""):"";
+    return `<div class="gl"><h1>Gift Letter</h1>
+      <p>I/We do hereby certify to the following:</p>
+      <p>I/We (Donor) have made a gift of $${ln(amt,"1.2in")} dollars to the Borrower(s) named below, and no repayment of this gift is expected or implied either in the form of cash or future services of the recipient.</p>
+      <p class="glin"><b>${names?E(names):"&nbsp;"}</b></p>
+      <p>This gift is to be applied toward the purchase of the property located at:</p>
+      <p class="glin"><b>${a1?E(a1):"&nbsp;"}${a2?"<br>"+E(a2):""}</b></p>
+      <p>The source of funds for this gift is:</p>
+      <div class="glrow"><span>Bank Name: ${ln(g.bank,"2.6in")}</span></div>
+      <div class="glrow"><span>Type of Account: ${bx(g.acct==="checking")} Checking &nbsp; ${bx(g.acct==="savings")} Savings &nbsp; ${bx(g.acct==="other")} Other ${ln(g.acct==="other"?g.acctOther:"","2.2in")}</span></div>
+      <div class="glrow"><span>Account No.: ${ln(acctNo,"2.6in")}</span></div>
+      <div class="glrow"><span>${bx(g.wire==="yes")} Funds will be wired directly to title company: ${ln(g.wire==="yes"?g.wireTitle:"","2.6in")}</span></div>
+      <div class="glrow"><span>Relationship to Borrower: ${ln(g.rel,"2.2in")}</span></div>
+      <div class="glrow"><span>Donor's name: ${ln(g.donor,"3in")}</span></div>
+      <div class="glrow"><span>Street address: ${ln(g.street,"3.2in")}</span></div>
+      <div class="glrow"><span>City: ${ln(g.city,"1.8in")}</span><span>State: ${ln(g.state,".6in")}</span><span>Zip: ${ln(g.zip,".9in")}</span></div>
+      <div class="glrow"><span>Donor Telephone: ${ln(g.phone,"1.8in")}</span></div>
+      <div class="glrow"><span>Donor Email: ${ln(g.email,"3in")}</span></div>
+      <div class="glsig"><div>* Donor Signature</div><div>Date</div></div>
+      <div class="glsig"><div>* Borrower Signature (Recipient)</div><div>Date</div></div>
+      <div class="glsig"><div>* Borrower Signature (Recipient)</div><div>Date</div></div>
+      <p class="glfine">* Please Note: Upon the signature(s) of this gift letter, I/We hereby certify that any funds given to the homebuyer were not made available to the donor from any person or entity with an interest in the sale of the property including the seller, real estate agent, broker, builder, or loan officer, or any other entity associated with this transaction.</p></div>`;
+  }
+  function giftRead(){const f=$("giftForm"), g={};GIFT_F.forEach(k=>{const e=f.elements[k];if(!e)return;g[k]=e.type==="checkbox"?(e.checked?"yes":""):e.value.trim();});return g;}
+  function giftPreview(c){const f=$("giftForm");if(!f)return;const g=giftRead();
+    f.elements.acctOther.disabled=g.acct!=="other";f.elements.wireTitle.disabled=g.wire!=="yes";
+    const box=$("giftPrev");box.innerHTML=giftHTML(c,g,f.elements.acctNo.value.trim());
+    const page=box.firstElementChild, z=Math.min(1,(box.clientWidth-2)/page.offsetWidth);page.style.transform=`scale(${z})`;box.style.height=(page.offsetHeight*z+2)+"px";}
+  function giftOpen(c){
+    const g=Object.assign({wireTitle:c.title||""},c.gift||{}), v=k=>esc(g[k]||""), body=$("giftBody");
+    body.innerHTML=`<h2>Gift letter</h2>
+      <p class="muted small" style="margin:0">${esc([fullName(c),coName(c)].filter(Boolean).join(" and "))}${c.address?" · "+esc(c.address):" · add the property address with Edit"}. Anything left blank prints as a line for the donor to fill in.</p>
+      <div class="giftwrap"><form id="giftForm" class="giftform" autocomplete="off">
+        <label class="field full">Gift amount<input name="amount" data-money inputmode="decimal" value="${v("amount")}" placeholder="$15,000"></label>
+        <label class="field">Donor's name<input name="donor" value="${v("donor")}"></label>
+        <label class="field">Relationship to borrower<input name="rel" value="${v("rel")}" placeholder="Parent"></label>
+        <label class="field full">Donor's street address<input name="street" value="${v("street")}"></label>
+        <label class="field full">City<input name="city" value="${v("city")}"></label>
+        <label class="field">State<input name="state" value="${v("state")}" maxlength="20"></label>
+        <label class="field">Zip<input name="zip" value="${v("zip")}" inputmode="numeric"></label>
+        <label class="field">Donor's phone<input name="phone" type="tel" value="${v("phone")}"></label>
+        <label class="field">Donor's email<input name="email" inputmode="email" value="${v("email")}"></label>
+        <label class="field full">Bank name<input name="bank" value="${v("bank")}"></label>
+        <label class="field">Type of account<select name="acct"><option value="">(donor fills in)</option>${[["checking","Checking"],["savings","Savings"],["other","Other"]].map(([k,l])=>`<option value="${k}"${g.acct===k?" selected":""}>${l}</option>`).join("")}</select></label>
+        <label class="field">Other (what kind)<input name="acctOther" value="${v("acctOther")}" placeholder="Money market"></label>
+        <label class="field full">Account no. <span class="muted" style="font-weight:400">(printed only, never saved)</span><input name="acctNo" value="${esc(giftAcctNo[c.id]||"")}" placeholder="Leave blank for the donor to write in"></label>
+        <label class="ck full"><input type="checkbox" name="wire"${g.wire==="yes"?" checked":""}> Funds will be wired directly to title company</label>
+        <label class="field full">Title company<input name="wireTitle" value="${v("wireTitle")}"></label>
+      </form><div class="giftprev" id="giftPrev" aria-label="Preview"></div></div>
+      <div class="dlgbtns"><button class="tbtn" type="button" data-act="giftClose">Close</button><button class="tbtn primary" type="button" data-act="giftPrint">Print / save as PDF</button></div>`;
+    const f=$("giftForm");
+    f.addEventListener("input",e=>{if(e.target.name==="acctNo")giftAcctNo[c.id]=e.target.value;giftPreview(c);});
+    f.addEventListener("change",()=>giftSave(c));
+    $("giftDlg").showModal();giftPreview(c);
+  }
+  // Saved as you go (except the account number), so it's there next time you open it.
+  function giftSave(c){const g=giftRead();if(g.amount)g.amount=fmtMoney(g.amount);if(g.phone)g.phone=fmtPhone(g.phone);c.gift=g;touch(c);save();}
+  function giftPrint(c){
+    giftSave(c);const g=c.gift, f=$("giftForm");
+    const rp=$("rptPage");if(rp)rp.remove();const old=$("sheetPage");if(old)old.remove();
+    const ps=$("printSheet");ps.style.zoom="";ps.innerHTML=giftHTML(c,g,f.elements.acctNo.value.trim());
+    ps.classList.add("measure");ps.style.width="8.5in";const gl=ps.firstElementChild;gl.style.minHeight="0";const hh=gl.offsetHeight, max=11*96-4;
+    ps.classList.remove("measure");ps.style.width="";gl.style.minHeight="";if(hh>max)gl.style.zoom=String(Math.floor(max/hh*100)/100); // always one Letter page
+    const pg=document.createElement("style");pg.id="sheetPage";pg.textContent="@page{size:letter;margin:0}";document.head.appendChild(pg);
+    const done=()=>{pg.remove();window.removeEventListener("afterprint",done);};window.addEventListener("afterprint",done);
+    c.notes=c.notes||[];c.notes.push({t:stamp(),auto:true,text:`Gift letter printed${g.amount?" ("+g.amount+(g.donor?" from "+g.donor:"")+")":""}`});touch(c);save();
+    $("giftDlg").close();renderClient(c);window.print();
+  }
   function printSheet(c){
     const rp=$("rptPage");if(rp)rp.remove(); // the daily report's landscape page setting must not carry over
     const E=v=>esc(v||""), L=lockInfo(c), ci=cdInfo(c), ap=apprStatus(c), lu=lastUpdate(c);
@@ -2335,6 +2434,9 @@ dialog form{padding:16px;display:grid;gap:12px}
         touch(c);save();condOpen[c.id]=true;renderClient(c);say(added?`Added ${added} condition${added===1?"":"s"}.`:"Those conditions are already on the list.");break;}
       case "clearConds":if(confirm("Remove all conditions for this client?")){c.conds=[];touch(c);save();renderClient(c);}break;
       case "print":printSheet(c);break;
+      case "giftLetter":giftOpen(c);break;
+      case "giftClose":giftSave(c);$("giftDlg").close();break;
+      case "giftPrint":giftPrint(c);break;
       case "report":printReport();break;
       case "exportContacts":exportContacts();break;
       case "lockSetup":lockSetup();break;
