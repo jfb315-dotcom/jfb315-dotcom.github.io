@@ -768,8 +768,14 @@ dialog form{padding:16px;display:grid;gap:12px}
       return JSON.stringify({locked:1,v:1,salt,iv:PL.b64(iv),ct:PL.b64(ct)});},
     async dec(blob,key){const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:PL.unb64(blob.iv)},key,PL.unb64(blob.ct));return JSON.parse(new TextDecoder().decode(pt));},
     async keep(key){try{sessionStorage.setItem("clients-key",PL.b64(await crypto.subtle.exportKey("raw",key)));}catch(e){}},
-    async kept(){try{const r=sessionStorage.getItem("clients-key");return r?await crypto.subtle.importKey("raw",PL.unb64(r),"AES-GCM",true,["encrypt","decrypt"]):null;}catch(e){return null;}},
-    forget(){try{sessionStorage.removeItem("clients-key");}catch(e){}}
+    async kept(){try{let r=sessionStorage.getItem("clients-key");
+      // "Remember on this computer for 7 days" keeps the key in this browser until the date passes or you click Lock.
+      if(!r){const m=JSON.parse(localStorage.getItem("clients-remember")||"null");if(m&&m.until>Date.now())r=m.k;else localStorage.removeItem("clients-remember");}
+      return r?await crypto.subtle.importKey("raw",PL.unb64(r),"AES-GCM",true,["encrypt","decrypt"]):null;}catch(e){return null;}},
+    async remember(key,days){try{const k=PL.b64(await crypto.subtle.exportKey("raw",key));const old=PL.until();
+      localStorage.setItem("clients-remember",JSON.stringify({k,until:days?Date.now()+days*864e5:old}));}catch(e){}},
+    until(){try{const m=JSON.parse(localStorage.getItem("clients-remember")||"null");return m&&m.until>Date.now()?m.until:0;}catch(e){return 0;}},
+    forget(){try{sessionStorage.removeItem("clients-key");localStorage.removeItem("clients-remember");}catch(e){}}
   };
 
   // ---------- Storage (this browser only) ----------
@@ -882,25 +888,29 @@ dialog form{padding:16px;display:grid;gap:12px}
     $("app").innerHTML=`<div class="panel lockpanel"><h1>Clients are locked</h1>
       <p class="muted">Enter your passcode to open your pipeline on this computer.</p>
       <form id="unlockForm" class="lockform"><label class="field">Passcode<input id="unlockPass" type="password" autocomplete="current-password" required></label>
-        <button class="tbtn primary" type="submit">Unlock</button></form>
+        <button class="tbtn primary" type="submit">Unlock</button>
+        <label class="spokeck"><input type="checkbox" id="unlockRemember"> Remember on this computer for 7 days</label></form>
       <p class="small" id="unlockMsg" role="status"></p>
       <details class="small"><summary>Forgot your passcode?</summary>
         <p>The passcode can't be recovered or reset, because your client information is scrambled with it. You can erase the locked information on this computer and then use <b>Restore backup</b> with your latest backup file.</p>
         <button class="tbtn danger" type="button" data-act="lockErase">Erase locked clients on this computer</button></details></div>`;
     const f=$("unlockForm"), inp=$("unlockPass");setTimeout(()=>inp.focus(),30);
     f.addEventListener("submit",async e=>{e.preventDefault();$("unlockMsg").textContent="Checking…";
-      try{const key=await PL.derive(inp.value,lockBlob.salt);await unlockWith(key);say("Unlocked.");render();}
+      try{const key=await PL.derive(inp.value,lockBlob.salt);await unlockWith(key);
+        if($("unlockRemember").checked)await PL.remember(key,7);say($("unlockRemember").checked?"Unlocked. This computer will remember it for 7 days.":"Unlocked.");render();}
       catch(x){$("unlockMsg").innerHTML=`<b style="color:var(--bad)">That passcode didn't work. Try again.</b>`;inp.select();}});
   }
   function lockSetup(){
     const on=!!lockKey, body=$("lockBody");
     body.innerHTML=`<h2>${on?"Passcode settings":"Set a passcode"}</h2>
       <p class="muted small" style="margin:0">${on?"Your clients are locked with a passcode on this computer. Closing the tab locks them again.":"Your client information gets scrambled in this browser, and the Clients page asks for the passcode each time you open it in a new tab. Use the same password as your pre-approval letter if you like."}</p>
+      ${on&&PL.until()?`<p class="small" style="margin:0">Remembered on this computer until <b>${new Date(PL.until()).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})}</b>. Click <b>🔒 Lock</b> to forget it now.</p>`:""}
       <p class="small" style="margin:0"><b>Important:</b> the passcode can't be recovered. Keep a current <b>Download backup</b> file; it's the only way back in if you forget it.</p>
       <form id="lockForm" class="fgrid">
         ${on?`<label class="field">Current passcode<input name="cur" type="password" autocomplete="current-password" required></label>`:""}
         <label class="field">${on?"New passcode":"Passcode"}<input name="p1" type="password" autocomplete="new-password" minlength="4" ${on?"":"required"}></label>
         <label class="field">Type it again<input name="p2" type="password" autocomplete="new-password" ${on?"":"required"}></label>
+        ${on?"":`<label class="spokeck"><input type="checkbox" name="rem"> Remember on this computer for 7 days</label>`}
       </form>
       <p class="small" id="lockMsg" role="status" style="margin:0"></p>
       <div class="dlgbtns">${on?`<button class="tbtn danger" type="button" data-act="lockOff">Turn passcode off</button>`:""}
@@ -918,6 +928,7 @@ dialog form{padding:16px;display:grid;gap:12px}
     $("lockMsg").textContent="Locking…";
     const salt=PL.b64(crypto.getRandomValues(new Uint8Array(16))), key=await PL.derive(v("p1"),salt), was=!!lockKey;
     lockKey=key;lockSalt=salt;await PL.keep(key);
+    if(was&&PL.until())await PL.remember(key,0);else if(!was&&f.elements.rem&&f.elements.rem.checked)await PL.remember(key,7); // a changed passcode keeps the same remember date
     localStorage.setItem(KEY,await PL.enc(clients,key,salt));lockBlob=JSON.parse(localStorage.getItem(KEY));
     $("lockDlg").close();render();say(was?"Passcode changed.":"Locked. You'll be asked for the passcode each time you open Clients in a new tab.");
   }

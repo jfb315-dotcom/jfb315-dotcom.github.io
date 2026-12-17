@@ -578,7 +578,8 @@ button,select,input{font:inherit;color:inherit}
       if(Array.isArray(v)){const c=v.find(x=>x.id===clientId);if(!c)return;
         c.notes=c.notes||[];c.notes.push(note);c.updated=note.t;localStorage.setItem("clients-v1",JSON.stringify(v));return;}
       if(!v||!v.locked)return;
-      const r=sessionStorage.getItem("clients-key"), key=r&&await crypto.subtle.importKey("raw",unb64(r),"AES-GCM",true,["encrypt","decrypt"]);
+      let r=sessionStorage.getItem("clients-key");if(!r){const m=JSON.parse(localStorage.getItem("clients-remember")||"null");if(m&&m.until>Date.now())r=m.k;}
+      const key=r&&await crypto.subtle.importKey("raw",unb64(r),"AES-GCM",true,["encrypt","decrypt"]);
       if(!key){const p=JSON.parse(localStorage.getItem("clients-pending")||"[]");p.push({id:clientId,note});localStorage.setItem("clients-pending",JSON.stringify(p));return;}
       const all=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(v.iv)},key,unb64(v.ct))));
       const c=all.find(x=>x.id===clientId);if(!c)return;c.notes=c.notes||[];c.notes.push(note);c.updated=note.t;
